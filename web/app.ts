@@ -34,12 +34,15 @@ const PANE_ENTER_MS = 170;
 const historyOrder = $<HTMLSelectElement>('#history-order');
 const historyOrderNotice = $('#history-order-notice');
 const presetDialog = $<HTMLDialogElement>('#presets-dialog');
-let snapshot: SessionSnapshot = { busy: false, pending: false, lastOpId: null, view: null, account: null, ready: false, healthy: false, message: '読み込み中…' };
+const presetText = $<HTMLTextAreaElement>('#presets-text');
+let snapshot: SessionSnapshot = { busy: false, pending: false, lastOpId: null, view: null, account: null, ready: false, healthy: false, identityPending: false, message: '読み込み中…' };
 let selected: string | null = null;
 let inputDraft: InputDraft | null = null;
 let pendingInput: PendingInput | null = null;
 let pendingSuggestion: PendingSuggestion | null = null;
 let presetVersion: number | null = null;
+let presetOpId: string | null = null;
+let suspendedDialogs: HTMLDialogElement[] = [];
 let previousDayKey: string | null = null;
 let otherPaneScroll = 0;
 
@@ -54,7 +57,9 @@ function button(label: string, onClick: () => void) {
 function openPresets() {
   if (!snapshot.ready || !snapshot.view) return;
   presetVersion = snapshot.view.state.version;
-  $<HTMLTextAreaElement>('#presets-text').value = snapshot.view.state.presets.join('\n');
+  presetOpId = null;
+  presetText.disabled = false;
+  presetText.value = snapshot.view.state.presets.join('\n');
   $('.dialog-status', presetDialog).textContent = '';
   presetDialog.showModal();
 }
@@ -304,7 +309,9 @@ function resetDrafts() {
   pendingInput = null;
   pendingSuggestion = null;
   presetVersion = null;
-  $<HTMLTextAreaElement>('#presets-text').value = '';
+  presetOpId = null;
+  presetText.value = '';
+  suspendedDialogs = [];
   for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) dialog.close();
   selected = null;
   previousDayKey = null;
@@ -315,10 +322,19 @@ function resetDrafts() {
 
 const session = createSession(next => {
   const accountChanged = next.account !== snapshot.account;
+  const wasSuspended = snapshot.identityPending;
   snapshot = next;
   if (accountChanged) {
     resetDrafts();
     restoreHistoryOrder(next.account);
+  }
+  main.toggleAttribute('data-identity-pending', next.identityPending);
+  if (next.identityPending && !wasSuspended) {
+    suspendedDialogs = Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[open]'));
+    for (const dialog of suspendedDialogs.toReversed()) dialog.close();
+  } else if (wasSuspended && !next.identityPending) {
+    for (const dialog of suspendedDialogs) dialog.showModal();
+    suspendedDialogs = [];
   }
   settleInput(next);
   settleSuggestion(next);
@@ -327,6 +343,11 @@ const session = createSession(next => {
   $('#retry').hidden = next.healthy && !next.pending;
   $('#retry').textContent = next.pending ? '再照合' : '再取得';
   if (presetDialog.open) $('.dialog-status', presetDialog).textContent = next.message;
+  if (presetOpId && next.ready) {
+    if (next.lastOpId === presetOpId && presetDialog.open) presetDialog.close();
+    presetText.disabled = false;
+    presetOpId = null;
+  }
   picker.render();
   draw();
   editor.update(next);
@@ -383,10 +404,13 @@ for (const [id, kind] of [['#interrupt', 'interrupt'], ['#resume', 'return'], ['
   $(id).addEventListener('click', () => { if (snapshot.view) session.submit({ kind }, snapshot.view.state.version); });
 }
 $('#presets-cancel').onclick = () => presetDialog.close();
-$('#presets-save').onclick = async () => {
+$('#presets-save').onclick = () => {
   if (presetVersion === null) return;
-  const action: Action = { kind: 'presets', lines: $<HTMLTextAreaElement>('#presets-text').value.split(/\r?\n/u) };
-  if (await session.submit(action, presetVersion) && presetDialog.open) presetDialog.close();
+  const action: Action = { kind: 'presets', lines: presetText.value.split(/\r?\n/u) };
+  session.submit(action, presetVersion, id => {
+    presetOpId = id;
+    presetText.disabled = true;
+  });
 };
 $('#retry').onclick = () => session.retry();
 for (const [id, offset] of [['#prev', -DAY], ['#next', DAY]] as const) {

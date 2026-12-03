@@ -311,6 +311,68 @@ async function beginDrafts(page: Page, owner: string) {
 
 /** @see ../docs/testing/perspectives/web/session-test.md */
 // Case: TC-002
+for (const changed of [false, true]) {
+  test('本人照会の503後に' + (changed ? '別人の画面へ切り替える' : '同じ本人の下書きを復帰する'), async ({ page }) => {
+    await beginDrafts(page, changed ? 'outage-switch' : 'outage-same');
+    await page.route('**/api/state', route => route.fulfill({ status: 503,
+      json: { success: false, data: null, error: 'storage_unavailable' } }));
+    await refresh(page);
+    await expect(page.locator('#message')).toContainText('再取得');
+    await expect(page.locator('#content')).toBeHidden();
+    await expect(page.locator('#editor-dialog')).toBeHidden();
+    await expect(page.locator('#history')).toBeHidden();
+    if (changed) await clock(page, 'new-after-outage', morning);
+    await page.unroute('**/api/state');
+    await page.locator('#retry').click();
+    if (changed) {
+      await expect(page.locator('#start')).toBeEnabled();
+      await expect(page.locator('#editor-dialog')).toBeHidden();
+      await expect(page.locator('#edit-content')).toHaveValue('');
+      await expect(page.locator('#content')).toHaveValue('');
+    } else {
+      await expect(page.locator('#edit-save')).toBeEnabled();
+      await expect(page.locator('#edit-content')).toHaveValue('編集の下書き');
+      await expect(page.locator('#edit-start-time')).toHaveValue('09:01');
+      await expect(page.locator('#content')).toHaveValue('計測の下書き');
+    }
+  });
+}
+
+/** @see ../docs/testing/perspectives/web/editor-test.md */
+// Case: TC-003
+for (const kind of ['add', 'edit'] as const) {
+  test('手動照合で履歴の' + kind + 'の確定を確認したら対象行に戻る', async ({ page }) => {
+    await open(page, 'confirm-' + kind, morning);
+    if (kind === 'edit') {
+      await added(page, 'original', '初稿', today('09:00'), today('09:10'));
+      await refresh(page);
+      await record(page, 'original').click();
+    } else {
+      await page.locator('#add').click();
+      await page.fill('#edit-start-time', '09:00');
+      await page.fill('#edit-end-time', '09:10');
+    }
+    await page.fill('#edit-content', '確定する記録');
+    const sent: Command[] = [];
+    await page.route(operation, async route => {
+      sent.push(route.request().postDataJSON());
+      expect((await route.fetch()).status()).toBe(200);
+      await route.abort();
+    });
+    await page.route(resolution, route => route.abort());
+    await page.locator('#edit-save').click();
+    await expect(page.locator('#edit-retry')).toBeEnabled();
+    await page.unroute(resolution);
+    await page.locator('#edit-retry').click();
+    await expect(page.locator('#editor-dialog')).toBeHidden();
+    expect(sent).toHaveLength(1);
+    await expect(record(page, kind === 'edit' ? 'original' : sent[0].opId)).toBeFocused();
+    expect((await state(page)).rows.map(row => row.content)).toEqual(['確定する記録']);
+  });
+}
+
+/** @see ../docs/testing/perspectives/web/session-test.md */
+// Case: TC-002
 test('session-recovery TC-002 保存先が503でも本人が変われば履歴と下書きを消す', async ({ page }) => {
   await beginDrafts(page, 'draft-before-outage');
   await page.route('**/api/state', async route => {

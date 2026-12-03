@@ -8,6 +8,7 @@ export interface SessionSnapshot {
   ready: boolean;
   busy: boolean;
   healthy: boolean;
+  identityPending: boolean;
   pending: boolean;
   message: string;
   lastOpId: string | null;
@@ -23,6 +24,8 @@ const API = '/api/operations';
 const ACCOUNT = 'X-Switchlog-Account';
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_PRECONDITION_FAILED = 412;
+const SERVER_ERROR = 500;
+class IdentityUnavailable extends Error {}
 const KEY_PREFIX = 'switchlog:pending:';
 const VALID_ACCOUNT = /^[0-9a-f]{64}$/u;
 const UNKNOWN = '送信結果を確認できません。照合が済むまで変更を保留します。';
@@ -51,6 +54,7 @@ async function accountResponse(path: string, options: RequestInit = {}) {
   const response = await fetch(path, { ...options, cache: 'no-store' });
   if (requiresIdentityCheck(response)) throw new ApiError(response.status, 'account_changed');
   if (!VALID_ACCOUNT.test(response.headers.get(ACCOUNT) ?? '')) {
+    if (response.status >= SERVER_ERROR) throw new IdentityUnavailable();
     throw new ApiError(HTTP_PRECONDITION_FAILED, 'account_changed');
   }
   return response;
@@ -87,6 +91,7 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
   let view: View | null = null;
   let anchor = 0;
   let healthy = false;
+  let identityPending = false;
   let busy = false;
   let pending = false;
   let message = '読み込み中…';
@@ -95,7 +100,8 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
 
   const ready = () => healthy && !busy && !pending && !!view;
   const now = () => view ? view.serverNow + Math.floor(performance.now() - anchor) : null;
-  const publish = () => notify({ account, view, ready: ready(), busy, pending, message, healthy, lastOpId });
+  const publish = () => notify({ account, view, ready: ready(), busy, pending, healthy, identityPending, lastOpId,
+    message: identityPending ? READ_ERROR : message });
 
   function pendingKeys() {
     const prefix = KEY_PREFIX + account + ':';
@@ -127,14 +133,18 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
     }
     if (!view || state.version > view.state.version
         || (state.version === view.state.version && serverNow >= view.serverNow)) {
-      view = { state, serverNow, receiptCursor };
+      view = { state, serverNow, receiptCursor: Math.max(receiptCursor, view?.receiptCursor ?? 0) };
       anchor = performance.now();
     }
   }
 
   function readFailure(error: unknown) {
     healthy = false;
-    if (requiresIdentityCheck(error)) {
+    if (error instanceof IdentityUnavailable) {
+      identityPending = true;
+      message = READ_ERROR;
+    } else if (requiresIdentityCheck(error)) {
+      identityPending = false;
       switchAccount(null);
       message = '本人情報を確認できません。サインインして再取得してください。';
     } else if (error instanceof ApiError && (error.code === 'owner_verification_required' || error.code === 'owner_binding_conflict')) {
@@ -163,6 +173,7 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
       const data = await responseData(response);
       if (seq !== lastRead) return false;
       accept(data);
+      identityPending = false;
       if (!healthy) message = '';
       healthy = true;
       return true;
@@ -228,7 +239,7 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
     } catch (error) {
       if (generation === epoch) {
         pending = true;
-        if (requiresIdentityCheck(error)) await identifyAgain(error);
+        if (requiresIdentityCheck(error) || error instanceof IdentityUnavailable) await identifyAgain(error);
         else if (isRecord(error) && error.code === 'corrupt_state') readFailure(error);
         else message = UNKNOWN;
       }
@@ -265,7 +276,7 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
           pending = true;
           message = UNKNOWN;
           if (isRecord(error) && error.code === 'corrupt_state') readFailure(error);
-          if (requiresIdentityCheck(error)) await identifyAgain(error);
+          if (requiresIdentityCheck(error) || error instanceof IdentityUnavailable) await identifyAgain(error);
         }
         return false;
       }

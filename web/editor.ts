@@ -93,7 +93,7 @@ export function createEditor({ session, attachPicker, snapshot }: EditorOptions)
   const picker = attachPicker($('#edit-picker'), content);
   let draft: Selection | null = null;
   let saving = false;
-  let deleteOpId: string | null = null;
+  let pendingSave: { opId: string; focusId: string | null } | null = null;
   let suggestionOpId: string | null = null;
   let pressedBackdrop = false;
 
@@ -143,7 +143,7 @@ export function createEditor({ session, attachPicker, snapshot }: EditorOptions)
   function clear() {
     draft = null;
     saving = false;
-    deleteOpId = null;
+    pendingSave = null;
     suggestionOpId = null;
     content.value = '';
     picker.close();
@@ -198,8 +198,11 @@ export function createEditor({ session, attachPicker, snapshot }: EditorOptions)
   function update(next: SessionSnapshot, showMessage = true) {
     if (!draft) return;
     if (next.account !== draft.account) { clear(); return; }
-    if (deleteOpId && next.lastOpId === deleteOpId) { finish(); return; }
-    $<HTMLFieldSetElement>('#editor-fields').disabled = saving;
+    if (pendingSave && next.ready) {
+      if (next.lastOpId === pendingSave.opId) { finish(pendingSave.focusId); return; }
+      pendingSave = null;
+    }
+    $<HTMLFieldSetElement>('#editor-fields').disabled = saving || pendingSave !== null;
     $<HTMLButtonElement>('#edit-save').disabled = saving || !next.ready;
     $<HTMLButtonElement>('#edit-delete').disabled = saving || !next.ready;
     $<HTMLButtonElement>('#edit-cancel').disabled = saving;
@@ -220,9 +223,9 @@ export function createEditor({ session, attachPicker, snapshot }: EditorOptions)
     saving = true;
     update(snapshot(), false);
     try {
-      const rememberDeletion = deleting ? (id: string) => { deleteOpId = id; } : undefined;
-      const ok = await session.submit(change, opened.state.version, rememberDeletion);
-      if (ok && draft === opened) finish(deleting ? null : opened.row?.id ?? snapshot().lastOpId);
+      await session.submit(change, opened.state.version, opId => {
+        pendingSave = { opId, focusId: deleting ? null : opened.row?.id ?? opId };
+      });
     } finally {
       if (draft === opened) {
         saving = false;

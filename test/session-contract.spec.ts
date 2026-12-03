@@ -141,8 +141,20 @@ test('プリセットの複数行を保存・取消し、別端末との競合�
   await openEditor();
   const input = page.locator('#presets-text');
   await input.fill('設計\nレビュー');
-  await submit(page, page.locator('#presets-save'));
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route('**/api/operations', async route => {
+    const response = await route.fetch();
+    reached.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  await page.locator('#presets-save').click();
+  await reached.promise;
+  try { await expect(input).toBeDisabled(); }
+  finally { release.resolve(); }
   await expect(page.locator('#presets-dialog')).toBeHidden();
+  await page.unroute('**/api/operations');
   await page.reload();
   await expect(page.locator('#start')).toBeEnabled();
   await openEditor();
