@@ -1,0 +1,227 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "c0295c9d-5e44-4ab3-8d5a-68cbb835eb64",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "tables": {
+    "intervals": {
+      "name": "intervals",
+      "columns": {
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "content": {
+          "name": "content",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start": {
+          "name": "start",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end": {
+          "name": "end",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "one_active_interval": {
+          "name": "one_active_interval",
+          "columns": [
+            "owner"
+          ],
+          "isUnique": true,
+          "where": "\"intervals\".\"end\" IS NULL"
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "intervals_owner_id_pk": {
+          "columns": [
+            "owner",
+            "id"
+          ],
+          "name": "intervals_owner_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "interval_kind": {
+          "name": "interval_kind",
+          "value": "\"intervals\".\"kind\" IN ('task', 'interrupt')"
+        },
+        "positive_interval": {
+          "name": "positive_interval",
+          "value": "\"intervals\".\"end\" IS NULL OR \"intervals\".\"end\" > \"intervals\".\"start\""
+        }
+      }
+    },
+    "operations": {
+      "name": "operations",
+      "columns": {
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "op_id": {
+          "name": "op_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "base_version": {
+          "name": "base_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "command": {
+          "name": "command",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "one_operation_per_version": {
+          "name": "one_operation_per_version",
+          "columns": [
+            "owner",
+            "base_version"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "operations_owner_op_id_pk": {
+          "columns": [
+            "owner",
+            "op_id"
+          ],
+          "name": "operations_owner_op_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "receipt_shape": {
+          "name": "receipt_shape",
+          "value": "\n    (\"operations\".\"outcome\" = 'unapplied' AND \"operations\".\"base_version\" IS NULL AND \"operations\".\"command\" IS NULL)\n    OR (\"operations\".\"outcome\" = 'applied' AND \"operations\".\"base_version\" IS NOT NULL AND \"operations\".\"base_version\" >= 0\n      AND \"operations\".\"command\" IS NOT NULL AND json_valid(\"operations\".\"command\"))\n  "
+        }
+      }
+    },
+    "tracking_state": {
+      "name": "tracking_state",
+      "columns": {
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "presets": {
+          "name": "presets",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "recent": {
+          "name": "recent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "resume": {
+          "name": "resume",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "carry": {
+          "name": "carry",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "last_boundary": {
+          "name": "last_boundary",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "valid_version": {
+          "name": "valid_version",
+          "value": "\"tracking_state\".\"version\" >= 0"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

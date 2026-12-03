@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796213660862,
+      "tag": "0000_switchlog",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796221181592,
+      "tag": "0001_operation_improvements",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796262586548,
+      "tag": "0002_receipt_retention",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796274033396,
+      "tag": "0003_site_owners",
+      "breakpoints": true
+    }
+  ]
+}
