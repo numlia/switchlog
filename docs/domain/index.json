@@ -1,0 +1,132 @@
+{
+  "edges": [
+    {
+      "from": "adr:ADR-20261203-092708-c308-tag-suggestions",
+      "relation": "references",
+      "to": "adr:ADR-20261203-092708-b521-workday-totals"
+    }
+  ],
+  "entries": [
+    {
+      "context": "feat/time-tracking",
+      "date": "2026-12-03",
+      "depends_on": [],
+      "id": "ADR-20261203-092708-a4e1-owner-sync",
+      "must_review": [],
+      "node_id": "adr:ADR-20261203-092708-a4e1-owner-sync",
+      "path": "docs/domain/adr/ADR-20261203-092708-a4e1-owner-sync.md",
+      "paths": [
+        "time-tracking/interfaces/http.ts",
+        "time-tracking/usecases/log.ts",
+        "time-tracking/infrastructure/d1.ts",
+        "web/session.ts"
+      ],
+      "status": "Accepted",
+      "title": "本人の計測はサーバーで一度だけ確定する",
+      "type": "adr",
+      "when_changed": [
+        "endpoint:/api/operations",
+        "table:operations"
+      ]
+    },
+    {
+      "context": "feat/time-tracking",
+      "date": "2026-12-03",
+      "depends_on": [],
+      "id": "ADR-20261203-092708-b521-workday-totals",
+      "must_review": [],
+      "node_id": "adr:ADR-20261203-092708-b521-workday-totals",
+      "path": "docs/domain/adr/ADR-20261203-092708-b521-workday-totals.md",
+      "paths": [
+        "time-tracking/domain/day.ts",
+        "time-tracking/domain/content.ts",
+        "time-tracking/domain/history.ts"
+      ],
+      "status": "Accepted",
+      "title": "元の計測区間から作業日とタグ集合別の時間を求める",
+      "type": "adr",
+      "when_changed": [
+        "concept:作業日",
+        "concept:タグ集合"
+      ]
+    },
+    {
+      "context": "feat/time-tracking",
+      "date": "2026-12-03",
+      "depends_on": [
+        {
+          "id": "adr:ADR-20261203-092708-b521-workday-totals",
+          "relation": "references"
+        }
+      ],
+      "id": "ADR-20261203-092708-c308-tag-suggestions",
+      "must_review": [],
+      "node_id": "adr:ADR-20261203-092708-c308-tag-suggestions",
+      "path": "docs/domain/adr/ADR-20261203-092708-c308-tag-suggestions.md",
+      "paths": [
+        "time-tracking/domain/content.ts",
+        "time-tracking/infrastructure/schema.ts",
+        "drizzle/0001_operation_improvements.sql"
+      ],
+      "status": "Accepted",
+      "title": "タグ候補の非表示を本人の記録と別に保存する",
+      "type": "adr",
+      "when_changed": [
+        "concept:タグ候補",
+        "table:tracking_state"
+      ]
+    },
+    {
+      "context": "feat/time-tracking",
+      "date": "2026-12-03",
+      "depends_on": [],
+      "id": "ADR-20261203-162124-8f09-api-boundary",
+      "must_review": [],
+      "node_id": "adr:ADR-20261203-162124-8f09-api-boundary",
+      "path": "docs/domain/adr/ADR-20261203-162124-8f09-api-boundary.md",
+      "paths": [
+        "time-tracking/domain/tracking.ts",
+        "time-tracking/usecases/log.ts",
+        "time-tracking/interfaces/http.ts",
+        "worker.ts",
+        "web/session.ts",
+        "scripts/assets.ts"
+      ],
+      "status": "Accepted",
+      "title": "TypeScriptの業務規則をHTTP・保存・画面の境界から独立させる",
+      "type": "adr",
+      "when_changed": [
+        "concept:型の境界",
+        "endpoint:/api/state"
+      ]
+    }
+  ],
+  "source_manifest": {
+    "files": [
+      {
+        "path": "docs/domain/adr/ADR-20261203-092708-a4e1-owner-sync.md",
+        "sha256": "2c9b5299a138cd17949d497b38ee7bd976dca67616102afd06defcc14d439fcf",
+        "size": 2839
+      },
+      {
+        "path": "docs/domain/adr/ADR-20261203-092708-b521-workday-totals.md",
+        "sha256": "b9f6b4a5585d124ea50834cfa2a0027f46699b0b9cf8d549b1ad27a39659c51c",
+        "size": 2355
+      },
+      {
+        "path": "docs/domain/adr/ADR-20261203-092708-c308-tag-suggestions.md",
+        "sha256": "3a688dde50d7ce8781f1b9680c1608d5acab35980b5a4d95b1dc03a6285e2a6b",
+        "size": 2319
+      },
+      {
+        "path": "docs/domain/adr/ADR-20261203-162124-8f09-api-boundary.md",
+        "sha256": "5821a8c1652554cbbdbd644371c3b5bde3db1b027feabdeb149a759507ffbc56",
+        "size": 2654
+      }
+    ],
+    "logical_updated_at": "2026-12-03T00:00:00Z",
+    "manifest_hash": "056339f7b94d1e56ed261e18af82e3fea798ec484d3c77b69d878da9f3d160a5"
+  },
+  "updated_at": "2026-12-03T00:00:00Z",
+  "version": 3
+}
