@@ -59,14 +59,14 @@ for (const width of [320, 699, 700]) {
     await expect(page.locator('#total')).toHaveText('9分');
     await page.fill('#content', longName);
     await expect(page.locator('#commit-content')).toBeDisabled();
+    await page.fill('#content', '切替先');
     await clock(page, owner, today('10:10'));
     await timerClick(page, '#interrupt');
     await primary(page, '#resume', longName + 'に戻る');
     await clock(page, owner, today('10:11'));
     await timerClick(page, '#resume');
     await expect(page.locator('#active-content')).toHaveText(longName);
-    await page.fill('#content', '');
-    await page.fill('#content', '切替先');
+    await expect(page.locator('#content')).toHaveValue('切替先');
     await clock(page, owner, today('10:12'));
     await timerClick(page, '#commit-content');
     expect((await state(page)).rows.at(-1)?.content).toBe('切替先');

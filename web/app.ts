@@ -10,8 +10,8 @@ type Summary = ReturnType<typeof summarize>;
 type LiveRow = Interval | undefined | null;
 type InputDraft = ReturnType<typeof beginInput>;
 type PendingInput = { account: string | null; opId: string; version: number; edited: boolean };
-type PendingSuggestion = {
-  opId: string; account: string; version: number; opened: InputDraft | null; restoreFocus: () => void;
+type PendingDraftChange = {
+  opId: string; account: string; version: number; opened: InputDraft | null; restoreFocus?: () => void;
 };
 const SECOND = 1000;
 const MINUTE = 60;
@@ -40,7 +40,7 @@ let snapshot: SessionSnapshot = { busy: false, pending: false, lastOpId: null, v
 let selected: string | null = null;
 let inputDraft: InputDraft | null = null;
 let pendingInput: PendingInput | null = null;
-let pendingSuggestion: PendingSuggestion | null = null;
+let pendingDraftChange: PendingDraftChange | null = null;
 let presetVersion: number | null = null;
 let presetOpId: string | null = null;
 let suspendedDialogs: HTMLDialogElement[] = [];
@@ -69,21 +69,22 @@ function forgetSuggestion(source: 'recent' | 'tags', value: string, account: str
   if (!snapshot.ready || snapshot.account !== account) return;
   const opened = inputDraft;
   session.submit({ kind: 'forgetSuggestion', source, value }, version, opId => {
-    pendingSuggestion = { opId, account, version, opened, restoreFocus };
+    pendingDraftChange = { opId, account, version, opened, restoreFocus };
     editor.markSuggestion(opId, version);
   });
 }
 
-function settleSuggestion(next: SessionSnapshot) {
-  if (!pendingSuggestion || !next.healthy || !next.view || (!next.ready && next.lastOpId !== pendingSuggestion.opId)) return;
-  const { opId, account, version, opened, restoreFocus } = pendingSuggestion;
-  pendingSuggestion = null;
+function settleDraftChange(next: SessionSnapshot) {
+  if (!pendingDraftChange || !next.healthy || !next.view || (!next.ready && next.lastOpId !== pendingDraftChange.opId)) return;
+  const { opId, account, version, opened, restoreFocus } = pendingDraftChange;
+  pendingDraftChange = null;
   const state = next.view.state;
   const applied = next.account === account && next.lastOpId === opId;
   const contiguous = applied && state.version === version + 1;
   if (contiguous && opened?.version === version && inputDraft === opened) {
     inputDraft = { ...opened, version: state.version };
   }
+  if (!restoreFocus) return;
   editor.settleSuggestion(opId, contiguous ? state : null);
   if (applied && document.activeElement?.matches('body, #retry, #edit-retry')) restoreFocus();
 }
@@ -95,6 +96,7 @@ export function attachPicker(container: HTMLElement, input: HTMLInputElement) {
   const choices = document.createElement('div');
   choices.className = 'choices';
   container.append(tabs, choices);
+  const editPresets = button('プリセットを編集', openPresets);
   let mode: PickerMode | null = null;
 
   function choice(value: string, source: PickerMode, account: string, version: number) {
@@ -145,7 +147,7 @@ export function attachPicker(container: HTMLElement, input: HTMLInputElement) {
     const values = source === 'tags' ? visibleTags(state.rows, state.hiddenTags) : state[source];
     const items: Node[] = values.map(value => choice(value, source, account, state.version));
     if (!items.length) items.push(document.createTextNode('候補はありません'));
-    if (mode === 'presets') items.push(button('プリセットを編集', openPresets));
+    if (mode === 'presets') items.push(editPresets);
     choices.replaceChildren(...items);
     if (focused) {
       const same = Array.from(choices.querySelectorAll('button')).find(item => !item.disabled
@@ -310,7 +312,7 @@ function resetDrafts() {
   content.value = '';
   inputDraft = null;
   pendingInput = null;
-  pendingSuggestion = null;
+  pendingDraftChange = null;
   presetVersion = null;
   presetOpId = null;
   presetText.value = '';
@@ -340,7 +342,7 @@ const session = createSession(next => {
     suspendedDialogs = [];
   }
   settleInput(next);
-  settleSuggestion(next);
+  settleDraftChange(next);
   $('#notice').hidden = !next.message;
   $('#message').textContent = next.message;
   $('#retry').hidden = next.healthy && !next.pending;
@@ -409,7 +411,17 @@ function commitContent(event: MouseEvent) {
 $('#start').addEventListener('click', commitContent);
 $<HTMLButtonElement>('#commit-content').addEventListener('click', commitContent);
 for (const [id, kind] of [['#interrupt', 'interrupt'], ['#resume', 'return'], ['#stop', 'stop']] as const) {
-  $(id).addEventListener('click', () => { if (snapshot.view) session.submit({ kind }, snapshot.view.state.version); });
+  $(id).addEventListener('click', () => {
+    const { account, view } = snapshot;
+    if (!view || !account) return;
+    const opened = inputDraft;
+    const version = view.state.version;
+    session.submit({ kind }, version, opId => {
+      if (kind !== 'stop' && opened?.action.kind === 'switch' && opened.version === version) {
+        pendingDraftChange = { opId, account, version, opened };
+      }
+    });
+  });
 }
 $('#presets-cancel').onclick = () => presetDialog.close();
 $('#presets-save').onclick = () => {

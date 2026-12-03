@@ -162,6 +162,7 @@ test('プリセットの複数行を保存・取消し、別端末との競合�
   }
   finally { release.resolve(); }
   await expect(page.locator('#presets-dialog')).toBeHidden();
+  await expect(edit).toBeFocused();
   await page.unroute('**/api/operations');
   await page.reload();
   await expect(page.locator('#start')).toBeEnabled();
