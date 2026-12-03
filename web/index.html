@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102f3d">
+  <title>Switchlog</title>
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="icon" type="image/svg+xml" href="/icons/switchlog.svg?v=2">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="mast">
+    <div class="mast-inner">
+      <img class="mark" src="/icons/switchlog.svg?v=2" alt="" width="32" height="32"><h1>Switchlog</h1>
+      <span id="live-phase" hidden></span>
+      <button class="mode-switch" type="button" data-tab="summary" aria-controls="timer history summary" hidden>
+        <span class="mode-icon" aria-hidden="true"></span><span id="mode-label">集計へ</span>
+      </button>
+    </div>
+  </header>
+  <main data-pane="history">
+    <div class="notice" hidden id="notice"><span id="message" role="status"></span><button type="button" id="retry">再取得</button></div>
+    <div class="day-controls" hidden>
+      <button type="button" class="arrow" id="prev" aria-label="前の作業日">‹</button>
+      <div class="day-choice"><h2 id="day-heading"></h2><input type="date" id="day" aria-label="作業日を選択"></div>
+      <button type="button" class="arrow" id="next" aria-label="次の作業日">›</button>
+      <button type="button" id="today" hidden>今日</button>
+    </div>
+    <section id="timer" class="timer-card" aria-label="計測">
+      <div class="timer-display">
+        <div class="phase"><span class="lamp"></span><span id="phase">読み込み中</span></div>
+        <p id="active-content" hidden></p>
+        <div class="timer-row">
+          <output id="elapsed" aria-label="経過時間">--:--:--</output>
+          <button type="button" id="start" disabled>計測開始</button>
+          <button type="button" class="accent" id="interrupt" hidden>割り込み</button>
+          <button type="button" id="resume" hidden></button>
+        </div>
+      </div>
+      <button type="button" id="stop" hidden>計測終了</button>
+    </section>
+    <div class="summary-metric"><span>合計</span><strong id="mobile-total"></strong></div>
+    <div class="pane-reader">
+      <div class="timer-controls">
+        <div id="composer">
+          <input id="content" type="text" aria-label="作業内容" autocomplete="off" placeholder="作業内容や #タグ を入力" disabled>
+          <div id="picker"></div>
+        </div>
+        <div class="actions">
+          <button type="button" class="primary" id="commit-content" hidden>内容を保存</button>
+        </div>
+      </div>
+      <section class="day-section" aria-labelledby="day-heading" hidden>
+        <div class="panes">
+          <section id="history" class="pane" aria-labelledby="history-heading" tabindex="-1">
+            <div class="pane-head">
+              <h3 id="history-heading">記録</h3>
+              <select id="history-order" aria-label="記録の並び順">
+                <option value="asc">古い順</option>
+                <option value="desc">新しい順</option>
+              </select>
+              <button type="button" id="add">＋ 記録</button>
+            </div>
+            <p id="history-order-notice" role="status"></p>
+            <ol id="timeline" class="timeline"></ol>
+            <template id="record-row"><li><button type="button" class="record">
+              <span class="times"></span><span class="row-phase"></span><span class="entry"></span>
+            </button></li></template>
+            <p class="empty" id="no-records">この日の記録はありません</p>
+          </section>
+          <section id="summary" class="pane" aria-labelledby="summary-heading">
+            <div class="pane-head"><h3 id="summary-heading"><span class="desktop-heading">集計</span><span class="mobile-heading">タグ別</span></h3><div class="total">合計 <strong id="total"></strong></div></div>
+            <ul id="groups" class="groups"></ul>
+            <template id="group-row"><li>
+              <span class="group-name"><span class="tags"></span><span class="row-phase"></span></span><strong></strong>
+            </li></template>
+            <p class="empty" id="no-groups">この日の内訳はありません</p>
+          </section>
+        </div>
+      </section>
+    </div>
+    <dialog id="editor-dialog" aria-labelledby="editor-heading">
+      <h2 id="editor-heading">記録を編集</h2>
+      <p id="editor-original"></p>
+      <fieldset id="editor-fields">
+        <label for="edit-content">作業内容</label>
+        <input id="edit-content" type="text" autocomplete="off" placeholder="作業内容や #タグ を入力" autofocus>
+        <div id="edit-picker"></div>
+        <div id="editor-edges"></div>
+        <label id="link-label" hidden><input id="edit-link" type="checkbox"> 隣の記録と境目を連動</label>
+        <ul id="edit-preview" aria-live="polite" hidden></ul>
+        <p id="edit-error" class="dialog-status" role="status"></p>
+      </fieldset>
+      <div id="delete-confirmation" hidden>
+        <p id="delete-content"></p>
+        <p id="delete-days" hidden>複数の作業日にまたがるため、どの日の記録からもこの区間全体が削除されます。</p>
+      </div>
+      <p id="edit-notice" class="dialog-status" role="status"></p>
+      <div class="dialog-actions">
+        <button id="edit-delete" type="button" hidden>削除</button>
+        <button id="edit-retry" type="button" hidden>再取得</button>
+        <button id="edit-cancel" type="button">キャンセル</button>
+        <button id="edit-save" type="button" class="primary">保存</button>
+      </div>
+    </dialog>
+    <template id="edge-template">
+      <fieldset class="edit-edge">
+        <legend></legend>
+        <input type="date">
+        <div class="edit-clock">
+          <input type="time">
+          <button type="button" data-direction="-1">−</button>
+          <button type="button" data-direction="1">＋</button>
+        </div>
+      </fieldset>
+    </template>
+    <dialog id="presets-dialog" aria-labelledby="presets-heading">
+      <h2 id="presets-heading">プリセットを編集</h2>
+      <label for="presets-text">作業内容を1行に1件ずつ入力</label>
+      <textarea id="presets-text" rows="7" spellcheck="false"></textarea>
+      <p class="dialog-status" role="status"></p>
+      <div class="dialog-actions"><button type="button" id="presets-cancel">キャンセル</button><button type="button" class="primary" id="presets-save">保存</button></div>
+    </dialog>
+  </main>
+  <script type="module" src="./start.mjs"></script>
+</body>
+</html>

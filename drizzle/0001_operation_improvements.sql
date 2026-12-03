@@ -1,0 +1,1 @@
+ALTER TABLE `tracking_state` ADD `hidden_tags` text DEFAULT '[]' NOT NULL;
