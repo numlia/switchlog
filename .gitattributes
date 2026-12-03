@@ -1,0 +1,2 @@
+# Wrangler が生成する宣言をそのまま保持する。
+worker-configuration.d.ts whitespace=-blank-at-eol

@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ES2024", "ESNext.Array", "DOM", "DOM.Iterable", "DOM.AsyncIterable"]
+  },
+  "include": ["scripts/**/*.ts", "test/**/*.ts", "playwright.config.ts", "drizzle.config.ts", "worker-configuration.d.ts"]
+}

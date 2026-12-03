@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ja">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="initial-scale=1, width=device-width">
+    <meta http-equiv="Content-Security-Policy" content="base-uri 'none'; connect-src 'none'; default-src 'none'; font-src 'self' data: file:; form-action 'none'; frame-src 'self' file:; img-src 'self' data: file:; object-src 'none'; script-src 'self' file:; style-src 'self' 'unsafe-inline' file:">
+    <title>Switchlog 1日の記録と集計モック</title>
+    <link rel="stylesheet" href="kit.css">
+    <link rel="stylesheet" href="product.css">
+    <style>
+        main.wrap { padding-bottom: 80px; padding-top: 48px; }
+    </style>
+</head>
+<body data-role="screen" data-surface="web-app" data-frame="desktop" data-pane="product">
+<div class="page">
+    <header class="topbar">
+        <div class="mast">
+            <span class="mast-mark">✦</span>
+            <span class="mast-name">Switchlog</span>
+            <span class="mast-note">1日の記録と集計</span>
+        </div>
+        <div class="topbar-tools">
+            <div class="switch" aria-label="画面幅の切り替え">
+                <button type="button" class="btn" data-set-frame="phone">スマホ</button>
+                <button type="button" class="btn" data-set-frame="tablet">タブレット</button>
+                <button type="button" class="btn" data-set-frame="desktop">デスクトップ</button>
+            </div>
+            <div class="switch" aria-label="Pane picker">
+                <button type="button" class="btn" data-set-pane="product">画面</button>
+                <button type="button" class="btn" data-set-pane="notes">説明</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="wrap">
+        <div class="screen-split">
+            <section class="screen-notes">
+                <span class="kicker">1日モック</span>
+                <h1 class="headline">記録しながら、1日の集計を確認する</h1>
+                <p class="lede">狭い画面では記録と集計を切り替え、広い画面では両方を並べます。画面幅を切り替えても同じ画面内の状態は保たれます。</p>
+                <div class="panel">
+                    <p class="soft" style="margin:0; line-height:1.7;">12月1日のサンプル・再読み込みでリセット。05:00から翌05:00を1日とし、04:50の開始は当日分のみ表示します。翌0:30は24:30と表記します。記録は保存されません。</p>
+                </div>
+            </section>
+
+            <section class="shell-stand" aria-label="ブラウザ表示">
+                <div class="shell browser-shell">
+                    <div class="browser-chrome" aria-hidden="true">
+                        <span class="browser-dots"><i></i><i></i><i></i></span>
+                    </div>
+                    <div class="shell-body">
+                        <div class="day-app" data-view="record">
+                            <header class="day-header">
+                                <div>
+                                    <h1 id="day-date">2026年12月1日</h1>
+                                </div>
+                                <span class="active-indicator" id="active-indicator">計測中：社内ハンズオン整理</span>
+                            </header>
+                            <div class="view-tabs" role="group" aria-label="表示切り替え">
+                                <button type="button" data-view-button="record" aria-pressed="true">記録</button>
+                                <button type="button" data-view-button="summary" aria-pressed="false">集計</button>
+                            </div>
+                            <div class="day-layout">
+                                <section class="record-pane" aria-label="記録">
+                                    <section class="panel timer-demo" aria-label="現在の計測">
+                                        <p class="phase" id="phase">計測中</p>
+                                        <h2 class="task-title" id="title">社内ハンズオン整理</h2>
+                                        <p class="elapsed" id="elapsed">00:20:00</p>
+                                        <p class="hint" id="hint"></p>
+                                        <button type="button" class="toggle" id="toggle">割り込み</button>
+
+                                        <details class="switch-details" id="switch-details">
+                                            <summary>作業を切り替える</summary>
+                                            <div class="details-body">
+                                                <label for="new-task">新しい作業名</label>
+                                                <div class="inline-form">
+                                                    <input id="new-task" maxlength="80" placeholder="例：D案件" autocomplete="off">
+                                                    <button type="button" class="small-button" id="switch-typed">入力名で切り替える</button>
+                                                </div>
+                                                <div id="task-picker"></div>
+                                            </div>
+                                        </details>
+
+                                        <div class="naming" id="naming" hidden>
+                                            <details class="naming-details">
+                                                <summary>名前を付ける（任意）</summary>
+                                                <div class="details-body">
+                                                    <label for="name">割り込み名</label>
+                                                    <input id="name" maxlength="80" placeholder="例：リリース前の相談" autocomplete="off">
+                                                    <div id="interrupt-picker"></div>
+                                                </div>
+                                            </details>
+                                        </div>
+                                        <p class="notice sr-only" role="status" id="notice"></p>
+
+                                        <div class="record-editor" id="record-editor" hidden>
+                                            <p class="editor-title" id="editor-title">記録名を編集</p>
+                                            <label for="edit-name">名前</label>
+                                            <input id="edit-name" maxlength="80" autocomplete="off">
+                                            <div id="edit-picker"></div>
+                                            <div class="editor-actions">
+                                                <button type="button" class="small-button" id="apply-edit">反映</button>
+                                                <button type="button" class="small-button secondary" id="cancel-edit">キャンセル</button>
+                                            </div>
+                                        </div>
+
+                                    </section>
+
+                                    <section class="timeline-panel" aria-labelledby="timeline-title">
+                                        <div class="pane-head">
+                                            <h2 id="timeline-title">当日の記録</h2>
+                                        </div>
+                                        <ol class="timeline-list" id="timeline-list"></ol>
+                                    </section>
+
+                                    <div class="demo-controls" aria-label="プリセット設定">
+                                        <details class="settings-details">
+                                            <summary>プリセットを編集</summary>
+                                            <div class="details-body settings-body">
+                                                <label for="preset-names">プリセット名（1行に1件）</label>
+                                                <textarea id="preset-names" rows="4"></textarea>
+                                                <button type="button" class="small-button" id="save-presets">保存</button>
+                                                <p class="settings-status sr-only" role="status" id="settings-status"></p>
+                                            </div>
+                                        </details>
+                                    </div>
+                                </section>
+
+                                <section class="summary-pane" aria-labelledby="summary-title">
+                                    <div class="pane-head">
+                                        <h2 id="summary-title">集計</h2>
+                                    </div>
+                                    <p class="total-label">合計</p>
+                                    <p class="total-value" id="total-value"></p>
+                                    <div class="day-band" id="day-band" aria-label="1日の時間帯"></div>
+                                    <h3 class="rank-title">作業名ごとの時間</h3>
+                                    <ol class="ranked-list" id="ranked-list"></ol>
+                                    <p class="sr-only">集計は計測中の区間を含みます。</p>
+                                </section>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+</div>
+
+<script src="day-review.js"></script>
+<script src="screen-demo.js"></script>
+<script src="screen-report.js"></script>
+<script src="kit.js"></script>
+</body>
+</html>

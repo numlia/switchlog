@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ja">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="initial-scale=1, width=device-width">
+    <meta http-equiv="Content-Security-Policy" content="base-uri 'none'; connect-src 'none'; default-src 'none'; font-src 'self' data: file:; form-action 'none'; frame-src 'self' file:; img-src 'self' data: file:; object-src 'none'; script-src 'self' file:; style-src 'self' 'unsafe-inline' file:">
+    <title>Switchlog 1日の記録と集計モック</title>
+    <link rel="stylesheet" href="kit.css">
+    <link rel="stylesheet" href="product.css">
+    <style>
+        .intro { padding: 48px 0 22px; }
+        .screen-links { display:flex; flex-wrap:wrap; gap:10px; margin:14px 0 18px; }
+        .preview-help { color: var(--ink-soft); font-size: 13px; font-weight: 700; margin: 0 0 7px; }
+        .decision-note { margin-top: 14px; }
+    </style>
+</head>
+<body data-role="board" data-surface="web-app" data-board-frame="desktop">
+<div class="page">
+    <header class="topbar">
+        <div class="mast">
+            <span class="mast-mark">✦</span>
+            <span class="mast-name">Switchlog</span>
+            <span class="mast-note">1日の記録と集計の判断用ボード</span>
+        </div>
+        <div class="topbar-tools">
+            <div class="switch" aria-label="画面幅の切り替え">
+                <button type="button" class="btn" data-board-frame="phone">スマホ</button>
+                <button type="button" class="btn" data-board-frame="tablet">タブレット</button>
+                <button type="button" class="btn" data-board-frame="desktop">デスクトップ</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="wrap" style="padding-bottom:90px;">
+        <section class="intro">
+            <span class="kicker">操作モック</span>
+            <h1 class="headline" style="margin-top:14px;">記録しながら、1日の集計を確認する。</h1>
+            <p class="lede" style="max-width:820px;">12月1日のサンプル・再読み込みでリセット。拡大表示では入力と計測を保ったまま画面幅を切り替えられます。</p>
+            <div class="screen-links">
+                <a class="btn" href="screen-day.html">直接開く</a>
+            </div>
+        </section>
+
+        <p class="preview-help">プレビューを押して操作</p>
+        <div class="peek">
+            <iframe title="1日の記録と集計モック" data-screen-href="screen-day.html"></iframe>
+            <a class="peek-expand" href="screen-day.html" data-zoom data-zoom-name="1日の記録と集計"><span class="btn btn-brand">拡大して操作</span></a>
+        </div>
+
+<details class="operation-details">
+  <summary>操作の説明</summary>
+<figure class="panel figure">
+  <figcaption>作業と割り込みは排他な2状態で、同じボタンが状態に応じて往路・復路の操作へ切り替わる。</figcaption>
+  <svg viewBox="0 0 880 200" role="img" aria-labelledby="switch-title switch-desc" xmlns="http://www.w3.org/2000/svg">
+    <title id="switch-title">作業と割り込みの状態遷移</title>
+    <desc id="switch-desc">作業を計測中から割り込み操作で割り込みを計測中へ移り、元の作業に戻る操作で作業を計測中へ戻る2状態の遷移図。</desc>
+    <defs>
+      <marker id="switch-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+        <polygon points="0 0, 8 3, 0 6" fill="var(--muted)"/>
+      </marker>
+      <marker id="switch-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+        <polygon points="0 0, 8 3, 0 6" fill="var(--amber)"/>
+      </marker>
+    </defs>
+
+    <line x1="368" y1="78" x2="504" y2="78" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#switch-arrow)"/>
+    <line x1="512" y1="122" x2="376" y2="122" stroke="var(--amber)" stroke-width="1.4" marker-end="url(#switch-arrow-accent)"/>
+
+    <rect x="388" y="52" width="104" height="18" rx="3" fill="var(--paper)"/>
+    <text class="arrow-label" x="440" y="65" text-anchor="middle">割り込み</text>
+    <rect x="360" y="132" width="160" height="18" rx="3" fill="var(--paper)"/>
+    <text class="arrow-label" x="440" y="145" text-anchor="middle" style="fill: var(--amber)">元の作業に戻る</text>
+
+    <circle cx="42" cy="100" r="6" fill="var(--ink)"/>
+    <line x1="50" y1="100" x2="80" y2="100" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#switch-arrow)"/>
+    <rect x="12" y="72" width="72" height="18" rx="3" fill="var(--paper)"/>
+    <text class="arrow-label" x="48" y="85" text-anchor="middle">計測開始</text>
+
+    <rect x="88" y="60" width="280" height="80" rx="8" fill="var(--paper-2)" stroke="var(--ink)" stroke-width="1"/>
+    <text class="node-name" x="228" y="96" text-anchor="middle">作業を計測中</text>
+    <text class="sublabel" x="228" y="119" text-anchor="middle">元の時間は中断点から再開</text>
+
+    <rect x="512" y="60" width="280" height="80" rx="8" fill="var(--tint-amber)" stroke="var(--amber)" stroke-width="1.2"/>
+    <text class="node-name" x="652" y="96" text-anchor="middle">割り込みを計測中</text>
+    <text class="sublabel" x="652" y="119" text-anchor="middle">名前は任意であとから入力</text>
+  </svg>
+</figure>
+
+        <div class="note decision-note">05:00から翌05:00を1日とし、04:50の開始は当日分のみ表示します。翌0:30は24:30と表記します。</div>
+</details>
+    </main>
+</div>
+
+<script src="kit.js"></script>
+</body>
+</html>

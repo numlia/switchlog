@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.dev.vars
+/.openai/hosting.json
+.wrangler/
+node_modules/
+dist/
+.tmp/
+.DS_Store
+test-results/
+playwright-report/
+/.playwright-mcp/
+/.agents/scans/deslop/
+*.tar.gz

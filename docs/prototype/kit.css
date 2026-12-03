@@ -1,0 +1,739 @@
+/* kit.css — decision-boardが生成する確認用HTMLの共通スタイル。
+ * スキル資産につき直接編集は禁止。生成時に .tmp/<slug>/ へそのままコピーし、
+ * 対象プロダクトの色・書体・トーン別配色は product.css 側の上書きだけで調整する。
+ * 各HTMLはこの1枚とproduct.cssを相対linkし、ページ固有の構造だけを自前で持つ。 */
+
+:root {
+  /* --accent系はレビューツール自身の操作色（トグル・章バッジ・ロゴチップ等）。
+     プロダクト再現に使う--brand系とは役割が別で、product.cssでは上書きしない */
+  --accent: #2a7d5e;
+  --accent-alt: #1f5f48;
+  --accent-legible: color-mix(in srgb, var(--accent) 50%, white);
+  --accent-sweep: linear-gradient(120deg, #2a7d5e, #1f5f48);
+  --accent-tint: color-mix(in srgb, var(--accent) 15%, transparent);
+  --alert: #f5b53f;
+  --bar-veil: color-mix(in srgb, var(--bg) 84%, transparent);
+  --bg: #0d1017;
+  --brand: #45a2ff;
+  --brand-alt: #9a6bff;
+  --brand-legible: color-mix(in srgb, var(--brand) 55%, white);
+  --brand-sweep: linear-gradient(120deg, #45a2ff, #9a6bff);
+  --brand-tint: color-mix(in srgb, var(--brand) 15%, transparent);
+  --flag: #f87171;
+  --good: #2dd4a7;
+  --ink: #e8eaf0;
+  --ink-soft: #98a1b3;
+  --line: #2c3342;
+  --panel: #151a24;
+  --panel-raised: #1d2330;
+  --round: 12px;
+  --zoom-veil: color-mix(in srgb, var(--bg) 91%, transparent);
+  color-scheme: dark;
+}
+
+:root[data-tone="light"] {
+  --accent-legible: color-mix(in srgb, var(--accent) 72%, black);
+  --alert: #966400;
+  --bg: #f6f7f9;
+  --brand-legible: color-mix(in srgb, var(--brand) 70%, black);
+  --good: #0a7f5f;
+  --ink: #191c22;
+  --ink-soft: #667082;
+  --line: #d7dce4;
+  --panel: #ffffff;
+  --panel-raised: #eef0f4;
+  color-scheme: light;
+}
+
+:root[data-tone="dark"] {
+  --accent-legible: color-mix(in srgb, var(--accent) 50%, white);
+  --alert: #f5b53f;
+  --bg: #0d1017;
+  --brand-legible: color-mix(in srgb, var(--brand) 55%, white);
+  --good: #2dd4a7;
+  --ink: #e8eaf0;
+  --ink-soft: #98a1b3;
+  --line: #2c3342;
+  --panel: #151a24;
+  --panel-raised: #1d2330;
+  color-scheme: dark;
+}
+
+* { border-color: var(--line); box-sizing: border-box; }
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  -webkit-font-smoothing: antialiased; /* macOSでの文字の滲み防止 */
+  background:
+    radial-gradient(860px 460px at 8% -6%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 62%),
+    radial-gradient(780px 500px at 98% -2%, color-mix(in srgb, var(--accent-alt) 9%, transparent), transparent 58%),
+    var(--bg);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP",
+    "Yu Gothic UI", Meiryo, sans-serif;
+  min-height: 100vh;
+}
+
+/* 【基本レイアウト】 */
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+.wrap { margin: 0 auto; max-width: 1080px; padding: 0 24px; width: 100%; }
+.row { align-items: center; display: flex; gap: 10px; }
+.spread { align-items: center; display: flex; gap: 12px; justify-content: space-between; }
+.grow { flex: 1; }
+.center { text-align: center; }
+/* 列は必ずminmax(0,1fr)にする。素の1frはauto最小値がmin-contentのため、
+   折り返さない長いコード行（.code-boxのpre等）があると片列だけ膨らみ、
+   before/after比較の50:50が崩れる。等分に潰し、はみ出しは各ボックスの
+   横スクロール（overflow-x:auto）に受けさせる */
+.cols-2 {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.cols-3 {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.cols-4 {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.rule { border: none; border-top: 1px solid var(--line); margin: 40px 0; }
+
+/* 【上部バー】 */
+.topbar {
+  align-items: center;
+  backdrop-filter: blur(10px);
+  background: var(--bar-veil);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding-block: 12px;
+  padding-inline: 24px;
+}
+.mast { align-items: center; display: flex; gap: 12px; }
+.mast-mark {
+  background: var(--accent-sweep);
+  border-radius: 9px;
+  color: #fff;
+  display: grid;
+  font-size: 15px;
+  height: 30px;
+  place-items: center;
+  width: 30px;
+}
+.mast-name {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.mast-note { color: var(--ink-soft); font-size: 12px; }
+.topbar-tools { align-items: center; display: flex; gap: 10px; }
+.switch {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+}
+.switch .btn {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-soft);
+  min-height: 28px;
+  padding: 5px 10px;
+}
+.switch .btn.active { background: var(--accent); color: #fff; }
+
+/* 【ボタン類】 */
+.btn {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  gap: 7px;
+  padding: 7px 13px;
+  text-decoration: none;
+  transition: 0.15s ease;
+  white-space: nowrap;
+}
+.btn:hover { background: var(--panel-raised); }
+.btn-brand {
+  background: var(--brand);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+.btn-brand:hover { background: var(--brand); filter: brightness(1.15); transform: translateY(-1px); }
+.btn-sweep {
+  background: var(--accent-sweep);
+  border-color: transparent;
+  box-shadow: 0 9px 24px color-mix(in srgb, var(--accent) 28%, transparent);
+  color: #fff;
+  font-weight: 700;
+}
+/* backgroundの再指定が必須: .btn:hoverのショートハンドが同詳細度で後勝ち候補になり、
+   グラデーションを消して文字と同系の淡色地（ライトでは白地に白文字）へ潰すため */
+.btn-sweep:hover {
+  background: var(--accent-sweep);
+  box-shadow: 0 13px 30px color-mix(in srgb, var(--accent) 48%, transparent);
+  filter: brightness(1.18);
+  transform: translateY(-2px);
+}
+.btn-quiet { border-color: transparent; color: var(--ink-soft); }
+.btn-quiet:hover { background: var(--panel-raised); color: var(--ink); }
+.btn-wide { border-radius: 12px; font-size: 14px; padding: 11px 22px; }
+
+/* 【文字まわり】 */
+.headline {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.lede { color: var(--ink-soft); font-size: 15px; line-height: 1.6; margin: 10px 0 0; }
+.soft { color: var(--ink-soft); }
+.label { font-weight: 700; font-size: 14px; }
+.kicker {
+  align-items: center;
+  background: var(--accent-tint);
+  border-radius: 999px;
+  color: var(--accent-legible);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 7px;
+  padding: 5px 11px;
+}
+/* 章・案の節見出し。番号（1,2,3…）や案記号（A,B,C…）をバッジにして章の切れ目を目立たせる */
+.sec-num {
+  background: var(--accent-sweep);
+  border-radius: 10px;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 30%, transparent);
+  color: #fff;
+  display: grid;
+  flex-shrink: 0;
+  font-size: 19px;
+  font-weight: 800;
+  height: 40px;
+  place-items: center;
+  width: 40px;
+}
+.sec-title { font-size: 21px; letter-spacing: -0.01em; margin: 0; }
+/* 本文中の未確定・確認中箇所。淡い自作ハイライトは両トーンで視認できないため、必ずこれを使う */
+.mark-pending {
+  background: color-mix(in srgb, var(--alert) 26%, transparent);
+  border-bottom: 2px solid var(--alert);
+  border-radius: 3px 3px 0 0;
+  color: var(--ink);
+  font-weight: 700;
+  padding: 0 3px;
+}
+
+/* 【前後比較の変更箇所マーク（deltaモード）】
+ * 配色は全モード共通で「削除・現行側＝--flag（赤）／追加・変更後側＝--good（緑）」に固定する。
+ * 淡い背景だけでは両トーンで視認できないため、実線の縁を必ず併せる。
+ *   .diff-line + .diff-del/.diff-add — <pre><code>内のコード行（1行=1要素）
+ *   .spot-del/.spot-add             — 画面モック側の変更箇所（注記ブロック・行・ボタン等） */
+.diff-line {
+  display: block;
+  padding: 0 12px;
+  white-space: pre;
+}
+.diff-del { background: color-mix(in srgb, var(--flag) 13%, transparent); }
+.diff-add { background: color-mix(in srgb, var(--good) 13%, transparent); }
+.spot-del,
+.spot-add {
+  border-radius: 0 3px 3px 0;
+  padding-left: 7px;
+}
+.spot-del {
+  background: color-mix(in srgb, var(--flag) 12%, transparent);
+  border-left: 3px solid var(--flag);
+}
+.spot-add {
+  background: color-mix(in srgb, var(--good) 12%, transparent);
+  border-left: 3px solid var(--good);
+}
+
+/* 【面・タグ・ピル】 */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  padding: 22px;
+  transition: 0.18s ease;
+}
+.panel-glow:hover {
+  border-color: var(--accent);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.33);
+  transform: translateY(-2px);
+}
+.tag {
+  background: var(--panel-raised);
+  border-radius: 999px;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+}
+.tag-pick {
+  background: var(--accent-sweep);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--accent-alt) 36%, transparent);
+  color: #fff;
+}
+.tag-good { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
+.tag-alert { background: color-mix(in srgb, var(--alert) 16%, transparent); color: var(--alert); }
+/* .pillの素の姿は表示専用（フローのステップ表示など）。button要素のときだけ押せる見た目になる */
+.pill {
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 14px;
+}
+button.pill { cursor: pointer; transition: 0.15s ease; }
+button.pill:hover { border-color: var(--accent); }
+.pill.active { border-color: transparent; background: var(--accent); color: #fff; }
+.pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 【フォーム・タブ・表】 */
+.field {
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+  padding: 12px 14px;
+  width: 100%;
+}
+.field:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-tint); }
+.tabs {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  display: inline-flex;
+  gap: 4px;
+  padding: 5px;
+}
+.tab {
+  align-items: center;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
+  color: var(--ink-soft);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 8px;
+  padding: 10px 18px;
+  transition: 0.15s ease;
+}
+.tab:hover { color: var(--ink); }
+.tab.active { background: var(--accent-sweep); color: #fff; }
+table.sheet {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+table.sheet th,
+table.sheet td {
+  border-bottom: 1px solid var(--line);
+  padding: 9px 12px;
+  text-align: left;
+}
+table.sheet th { color: var(--ink-soft); font-weight: 600; }
+/* 行頭がthの表（scope="row"）でも最終行の罫線が残らないよう、th/td両方を対象にする */
+table.sheet tr:last-child > :is(th, td) { border-bottom: 0; }
+
+/* 【区画の部品】 生成ページが毎回<style>へ書き起こしていたものをここへ集約する。
+ * ページ側で作り直さない（用途と使い方はreferences/page-contract.mdの「共通部品」）。
+ * .tabsのパネル切替はkit.jsが受け持つので、パネル要素自体にdisplayを持つクラス
+ * （.cols-2等）は付けない。付けると[hidden]が負けてパネルが閉じなくなる */
+[hidden] { display: none; }
+
+/* 数値を1つ立てる小箱。面は.panelを再利用して .panel.tile で使う */
+.tile { display: grid; gap: 4px; padding: 16px; }
+.tile-label { color: var(--ink-soft); font-size: 12px; }
+.tile-value { font-size: 26px; font-weight: 800; letter-spacing: -0.01em; }
+.tile-note { color: var(--ink-soft); font-size: 11px; }
+
+/* 注意・補足の1段落。素は中立、意味を持たせるときだけ枠色を変える。
+ * 行間はbody継承のまま（既存のboardと同じ詰まり具合を保つため。広げたい箇所だけ
+ * 呼び出し側で調整する） */
+.note {
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  padding: 9px 12px;
+}
+.note-alert { border-color: var(--alert); }
+.note-good { border-color: var(--good); }
+.note-flag { border-color: var(--flag); }
+
+/* 満たすこと・長所・完成の定義。li.todoで未了の□へ切り替わる */
+.check { list-style: none; margin: 0; padding: 0; }
+.check li {
+  font-size: 13px;
+  line-height: 1.7;
+  padding-left: 22px;
+  position: relative;
+}
+.check li::before {
+  color: var(--good);
+  content: "✓";
+  font-weight: 700;
+  left: 0;
+  position: absolute;
+}
+.check li.todo::before { color: var(--ink-soft); content: "□"; }
+
+/* ラベルと値を左右に振る明細行。連続させると罫線区切りの一覧になる */
+.list-row {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  font-size: 13px;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 9px 0;
+}
+.list-row:last-child { border-bottom: 0; }
+
+/* 【ミニプレビュー】 boardが各screenを縮めて見せる箱。
+ * どのframeを選んでも箱そのものの大きさは動かさない。kit.jsが起動したら
+ * 中身のiframeだけを箱に収まる縮尺で中央へ置き直す（aspect-ratioはJS前の仮姿） */
+.peek {
+  aspect-ratio: 1320 / 790;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  position: relative;
+  width: 100%;
+}
+.peek iframe {
+  border: 0;
+  height: 100%;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  transform-origin: top left;
+  width: 100%;
+}
+.peek-expand {
+  background: color-mix(in srgb, var(--bg) 45%, transparent);
+  display: grid;
+  inset: 0;
+  opacity: 0;
+  place-items: center;
+  position: absolute;
+  text-decoration: none;
+  transition: 0.15s;
+}
+.peek:hover .peek-expand { opacity: 1; }
+
+/* 【拡大オーバーレイ】 要素の生成はkit.js側、見た目だけここで持つ */
+.zoom-layer {
+  backdrop-filter: blur(8px);
+  background: var(--zoom-veil);
+  display: flex;
+  flex-direction: column;
+  inset: 0;
+  position: fixed;
+  z-index: 100;
+}
+.zoom-layer[hidden] { display: none; }
+.zoom-bar {
+  align-items: center;
+  background: var(--bar-veil);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 10px;
+  padding: 10px 16px;
+}
+.zoom-name {
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zoom-pane { background: var(--bg); border: 0; flex: 1; min-height: 0; width: 100%; }
+body[data-zoom="1"] { overflow: hidden; }
+
+/* 【返信】 選択肢・区画コメント・返信シート。区画コメント欄・推奨タグ・シートの
+ * 要素生成と文面の組み立てはkit.js側。シートの背面は拡大オーバーレイと共用する */
+.ask { display: grid; gap: 8px; margin: 0; min-width: 0; }
+.ask legend { font-size: 14px; font-weight: 700; padding: 0 6px; }
+.ask label {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 8px;
+}
+.ask label small { color: var(--ink-soft); }
+.reply-note { margin-top: 12px; }
+.reply-note summary { color: var(--ink-soft); cursor: pointer; font-size: 12.5px; }
+.reply-note .field { margin-top: 8px; resize: vertical; }
+.reply-layer { align-items: center; justify-content: center; padding: 24px; }
+.reply-sheet { display: grid; gap: 10px; max-width: 760px; width: 100%; }
+.reply-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  resize: vertical;
+}
+.reply-status { color: var(--ink-soft); font-size: 12.5px; margin: 0; min-height: 1.4em; }
+.reply-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* 【端末シェル】 screenページの製品画面枠 */
+.screen-split {
+  align-items: start;
+  display: grid;
+  gap: 22px;
+  grid-template-columns: minmax(250px, 0.8fr) minmax(330px, 1.2fr);
+}
+/* min-width:0とoverflow-wrap: ファイルパス等の長い英字列が列幅を押し広げ、
+   隣のシェルと重なる事故を防ぐ */
+.screen-notes { align-content: start; display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
+.screen-notes p { color: var(--ink-soft); line-height: 1.65; margin: 0; }
+.shell-stand {
+  background: color-mix(in srgb, var(--panel-raised) 76%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  display: grid;
+  /* 内部トラックをminmax(0,1fr)にしないと、トラックがシェルの固有幅まで膨らみ、
+     .shellのmax-width:100%が実質無効化されて列からあふれる */
+  grid-template-columns: minmax(0, 1fr);
+  padding: 18px;
+  place-items: center;
+}
+.shell {
+  /* 幅は固定値をmax-width:100%で絞る方式にする。min()で書くと、親の幅が
+     決まらないレイアウト（bareのfit-contentや中央寄せ）で幅が潰れてしまう */
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 32px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.3);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: var(--shell-h, 760px);
+  max-width: 100%;
+  overflow: hidden;
+  width: var(--shell-w, 360px);
+}
+.shell-status {
+  align-items: end;
+  color: var(--ink-soft);
+  display: flex;
+  font-size: 11px;
+  justify-content: center;
+  min-height: 24px;
+  padding: 7px 14px 4px;
+}
+.shell-nav {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0 16px;
+}
+.shell-name { align-items: center; display: flex; font-weight: 700; gap: 9px; min-width: 0; }
+.shell-mark {
+  background: var(--brand-sweep);
+  border-radius: 10px;
+  color: #fff;
+  display: grid;
+  font-size: 12px;
+  font-weight: 800;
+  height: 30px;
+  place-items: center;
+  width: 30px;
+}
+/* 縦はスクロール（hiddenだと収まらない画面が枠でぶつ切りになる）。
+   containerにしてあるので、画面モックの多カラムは@containerで畳むこと */
+.shell-body {
+  background: var(--bg);
+  container-type: inline-size;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.shell-dock {
+  align-items: center;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 10px;
+  min-height: 62px;
+  padding: 10px 14px;
+  padding-bottom: max(env(safe-area-inset-bottom), 10px);
+}
+.dock-field {
+  align-items: center;
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-soft);
+  display: flex;
+  flex: 1;
+  font-size: 13px;
+  min-height: 40px;
+  min-width: 0;
+  padding: 0 13px;
+}
+
+/* frame別のシェル寸法と2カラム比率。シェル側の列はminmax(0,…)にして、
+   notesペイン時に列が.wrapへ収まりきらず隣とあふれ重なるのを防ぐ
+   （シェル本体はmax-width:100%で列幅へ縮む） */
+body[data-surface="mobile-app"] .screen-split,
+body[data-surface="tablet-app"] .screen-split { grid-template-columns: minmax(0, 0.88fr) minmax(330px, 440px); }
+body[data-frame="phone"] .shell { --shell-h: 760px; --shell-w: 360px; }
+body[data-frame="phone"] .screen-split { grid-template-columns: minmax(0, 0.88fr) minmax(330px, 440px); }
+body[data-frame="tablet"] .shell { --shell-h: 820px; --shell-w: 744px; border-radius: 24px; }
+body[data-frame="tablet"] .screen-split { grid-template-columns: minmax(270px, 0.75fr) minmax(0, 1.25fr); }
+body[data-frame="desktop"] .shell { --shell-h: 700px; --shell-w: 1080px; border-radius: 18px; }
+body[data-frame="desktop"] .screen-split { grid-template-columns: minmax(310px, 0.68fr) minmax(0, 1.32fr); }
+/* screenページはnotesペインで「説明+フルサイズシェル」を横に並べるため広めに取る */
+body[data-role="screen"] .wrap { max-width: 1500px; }
+
+/* paneの2態: productは説明を畳んで画面だけを中央に、notesは解説カラムを開く */
+body[data-pane="product"] .screen-notes { display: none; }
+body[data-pane="product"] .screen-split,
+body[data-pane="product"][data-frame="phone"] .screen-split,
+body[data-pane="product"][data-frame="tablet"] .screen-split,
+body[data-pane="product"][data-frame="desktop"] .screen-split {
+  grid-template-columns: 1fr;
+  justify-items: center;
+}
+
+/* bare=1はミニプレビュー埋め込み専用の裸表示。chrome類を全部畳んで画面だけ残す */
+body[data-bare="1"] { background: var(--bg); }
+body[data-bare="1"] .topbar,
+body[data-bare="1"] .screen-notes { display: none; }
+body[data-bare="1"] .wrap { max-width: none; padding: 0; width: 100%; }
+body[data-bare="1"] main.wrap { display: grid; min-height: 100vh; padding: 12px; place-items: center; }
+body[data-bare="1"] .screen-split { display: block; max-width: 100%; width: fit-content; }
+body[data-bare="1"] .shell-stand {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* 【図】 diagram-designスキルが描くインラインSVGの器。diagram-designの意味役トークンを
+   kit / productのトークンへ束ねて与えるので、SVG側はvar()だけで色を書けばトーン切替と
+   プロダクト色に追従する。--inkは両者で同じ意味なので束ね直さない。--accentは
+   レビューツールの操作色なので、図の中だけブランド色へ付け替える。
+   tintは面の上に置くマスクが透けないよう、透明ではなく--panelへ混ぜて不透明にする */
+.figure {
+  --paper: var(--panel);
+  --paper-2: var(--panel-raised);
+  --sand: var(--panel-raised);
+  --muted: var(--ink-soft);
+  --soft: color-mix(in srgb, var(--ink-soft) 70%, var(--panel));
+  --rule: var(--line);
+  --rule-solid: var(--ink-soft);
+  --sand-line: var(--line);
+  --accent: var(--brand-legible);
+  --accent-deep: var(--brand-legible);
+  --accent-tint: color-mix(in srgb, var(--brand) 14%, var(--panel));
+  --link: var(--brand);
+  --navy: var(--brand);
+  --tint-navy: color-mix(in srgb, var(--brand) 14%, var(--panel));
+  --amber: var(--alert);
+  --tint-amber: color-mix(in srgb, var(--alert) 14%, var(--panel));
+  --danger: var(--flag);
+  --tint-danger: color-mix(in srgb, var(--flag) 14%, var(--panel));
+  --purple: var(--brand-alt);
+  --tint-purple: color-mix(in srgb, var(--brand-alt) 14%, var(--panel));
+  --bronze: var(--ink-soft);
+  --tint-bronze: color-mix(in srgb, var(--ink-soft) 14%, var(--panel));
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  margin: 0;
+  overflow-x: auto;
+}
+.figure figcaption { color: var(--ink-soft); font-size: 13px; line-height: 1.6; margin: 0 0 12px; }
+/* 狭い幅では縮めず横スクロールに受けさせる。880幅のviewBoxを半分以下へ縮めると文字が潰れる */
+.figure svg { display: block; height: auto; min-width: 640px; width: 100%; }
+.figure svg .node-name { fill: var(--ink); font-size: 13px; font-weight: 700; }
+.figure svg .sublabel { fill: var(--muted); font-size: 12px; }
+.figure svg .arrow-label { fill: var(--muted); font-size: 12px; font-weight: 500; }
+.figure svg .tag,
+.figure svg .badge,
+.figure svg .legend-head { fill: var(--muted); font-family: var(--mono); letter-spacing: 0.08em; }
+.figure svg .tag { font-size: 7px; }
+.figure svg .badge,
+.figure svg .legend-head { font-size: 8px; }
+.figure svg .legend { fill: var(--muted); font-size: 12px; }
+.figure svg .zone-label { fill: var(--soft); font-size: 12px; font-weight: 500; }
+.figure svg .zone-title { fill: var(--muted); font-size: 13px; font-weight: 700; }
+.figure svg .aside { fill: var(--muted); font-size: 13px; }
+
+/* 【図の変更印（deltaモード）】 1枚の図に前後を重ね、ノード・辺を包む<g>へ
+ * .chg-add / .chg-del / .chg-modを付ける。配色は前後比較の変更箇所マークと同じ固定配色で、
+ * 変更は--alert。線を持つ図形（stroke属性あり）だけを塗り替え、ラベルのマスクは塗らない。
+ * 色だけに頼らないよう、削除は破線にし、各要素に.chg-badgeの「+ / − / ~」を置く。
+ * 変更前・変更後の表示では片側を隠したうえで印を外し、素の図として見せる */
+.figure .change-switch { margin: 0 0 12px; }
+.figure:not([data-change-view="before"], [data-change-view="after"]) svg .chg-add [stroke]:not([stroke="none"]) { stroke: var(--good); }
+.figure:not([data-change-view="before"], [data-change-view="after"]) svg .chg-del [stroke]:not([stroke="none"]) { stroke: var(--flag); stroke-dasharray: 6 4; }
+.figure:not([data-change-view="before"], [data-change-view="after"]) svg .chg-mod [stroke]:not([stroke="none"]) { stroke: var(--alert); }
+.figure svg .chg-badge { font-family: var(--mono); font-size: 12px; font-weight: 700; }
+.figure svg .chg-add .chg-badge { fill: var(--good); }
+.figure svg .chg-del .chg-badge { fill: var(--flag); }
+.figure svg .chg-mod .chg-badge { fill: var(--alert); }
+.figure[data-change-view="before"] .chg-add,
+.figure[data-change-view="after"] .chg-del,
+.figure:is([data-change-view="before"], [data-change-view="after"]) .chg-badge { display: none; }
+
+@media (max-width: 880px) {
+  .headline { font-size: 24px; }
+  .mast-note { display: none; }
+  .topbar { flex-wrap: wrap; }
+  .topbar-tools { overflow-x: auto; width: 100%; }
+  .cols-2, .cols-3 { grid-template-columns: 1fr; }
+  /* 4列は数値タイル用途が主。1列まで畳むと縦に伸びすぎるので2列で止める */
+  .cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .screen-split,
+  body[data-frame="phone"] .screen-split,
+  body[data-frame="tablet"] .screen-split,
+  body[data-frame="desktop"] .screen-split { grid-template-columns: 1fr; }
+}

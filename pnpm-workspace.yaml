@@ -1,0 +1,8 @@
+overrides:
+  'miniflare>ws': 8.23.1
+
+allowBuilds:
+  esbuild: true
+  fsevents: true
+  sharp: true
+  workerd: true
