@@ -11,6 +11,12 @@
   color: var(--ink);
   background: var(--paper);
 }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #edf3ef;
+  --paper: #10232c;
+  --surface: #193540;
+}
 * { box-sizing: border-box; }
 html, dialog, textarea { scrollbar-width: none; }
 html::-webkit-scrollbar, dialog::-webkit-scrollbar, textarea::-webkit-scrollbar { display: none; }
@@ -22,7 +28,7 @@ button { cursor: pointer; font-weight: 650; background: var(--surface); border: 
 button:hover:not(:disabled) { border-color: #829796; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, .day-choice:focus-within { outline: 3px solid #357a96; outline-offset: 3px; }
 button:disabled, input:disabled { cursor: default; opacity: .5; }
-input, textarea { border: 1px solid #acbab9; border-radius: .45rem; padding: .65rem .75rem; background: white; min-width: 0; }
+input, textarea { border: 1px solid #acbab9; border-radius: .45rem; padding: .65rem .75rem; background: var(--surface); min-width: 0; }
 label { display: block; font-size: .84rem; font-weight: 700; margin: 0 0 .45rem; }
 h1, h2, h3, p { margin: 0; }
 .mast { background: var(--navy); border-bottom: 3px solid var(--gold); }
