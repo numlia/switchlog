@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2023"
+    ]
+  },
+  "include": [
+    "worker-configuration.d.ts",
+    "worker.ts",
+    "time-tracking/**/*.ts"
+  ]
+}
