@@ -355,3 +355,41 @@ test('保存直前に端末のキーを一度だけ読めなくても、回復�
   await expect(page.locator('#active-content')).toHaveText('保存をやり直す作業');
   expect(writes).toBe(1);
 });
+
+/** @see ../docs/testing/perspectives/web/session-test.md */
+// Case: TC-002
+test('反映済みを受けてからの通信断は、同じ操作の確定結果で編集を完了する', async ({ page }) => {
+  await open(page, 'known-receipt-recovery');
+  await action(page, { kind: 'add', start: morning - minute, end: morning, content: '初稿' }, 'target');
+  await refresh(page);
+  await record(page, 'target').click();
+  await page.locator('#edit-content').fill('修正済み');
+  let writes = 0;
+  let lookups = 0;
+  await page.route('**/api/operations', async route => {
+    writes++;
+    expect((await route.fetch()).status()).toBe(200);
+    await route.abort();
+  });
+  await page.route('**/api/operations/resolve', async route => {
+    lookups++;
+    if (lookups === 1) await route.fulfill({ response: await route.fetch() });
+    else await route.fulfill({ headers: { 'X-Switchlog-Account': route.request().headers()['x-switchlog-account'] },
+      json: { success: true, data: { outcome: 'expired' }, error: null } });
+  });
+  await page.route('**/api/state', route => route.abort());
+  await page.locator('#edit-save').click();
+  await expect(page.locator('#message')).toContainText('反映済み');
+  await expect(page.locator('#editor-dialog')).toBeHidden();
+  const [key] = await pendingKeys(page);
+  expect(key).toBeTruthy();
+  await page.evaluate(key => localStorage.removeItem(key), key);
+  await page.unroute('**/api/state');
+  await page.locator('#retry').click();
+  await expect(record(page, 'target')).toBeFocused();
+  await expect(record(page, 'target')).toContainText('修正済み');
+  await expect(page.locator('#editor-dialog')).toBeHidden();
+  await expect(page.locator('#message')).not.toContainText('結果不明');
+  expect(writes).toBe(1);
+  expect(lookups).toBe(1);
+});

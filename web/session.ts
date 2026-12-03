@@ -119,6 +119,7 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
   let message = '読み込み中…';
   let submissionNotice = '';
   const receiptOutcomes = new Set<Outcome>();
+  const confirmedKeys = new Map<string, Outcome>();
   let lastOpId: string | null = null;
   let ownUnresolvedKey: string | null = null;
 
@@ -129,19 +130,25 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
 
   function pendingKeys() {
     const prefix = KEY_PREFIX + account + ':';
-    let keys: string[];
+    let stored: string[];
     try {
-      keys = Object.keys(localStorage).filter(key => key.startsWith(prefix) && key !== ownUnresolvedKey);
+      stored = Object.keys(localStorage).filter(key => key.startsWith(prefix));
     } catch (cause) {
       throw new PendingKeysUnavailable(KEY_READ_ERROR, { cause });
     }
     // 別タブが共有キーを消した場合も、この画面の下書きには本人の操作控えで成否を確かめる。
-    return ownUnresolvedKey ? [...keys, ownUnresolvedKey] : keys;
+    const keys = new Set([...stored, ...confirmedKeys.keys()]);
+    if (ownUnresolvedKey) {
+      keys.delete(ownUnresolvedKey);
+      keys.add(ownUnresolvedKey);
+    }
+    return [...keys];
   }
 
   function clearKey(key: string) {
     try {
       localStorage.removeItem(key);
+      confirmedKeys.delete(key);
       if (ownUnresolvedKey === key) ownUnresolvedKey = null;
     } catch {
       pending = true;
@@ -154,6 +161,7 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
     account = identity;
     submissionNotice = '';
     receiptOutcomes.clear();
+    confirmedKeys.clear();
     epoch++;
     view = null;
     busy = false;
@@ -241,19 +249,28 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
     publish();
   }
 
-  // ロックの取得を待つ間に、送信元タブや別の照合が処理を終える場合がある。
+  async function lookupOutcome(key: string, owner: string, generation: number): Promise<Outcome | null> {
+    const confirmed = confirmedKeys.get(key);
+    if (confirmed) return confirmed;
+    try {
+      if (ownUnresolvedKey !== key && localStorage.getItem(key) === null) return null;
+    } catch (cause) {
+      throw new PendingKeysUnavailable(KEY_READ_ERROR, { cause });
+    }
+    const result = await post(API + '/resolve', owner, { opId: keyId(key) });
+    if (generation !== epoch) return null;
+    const outcome = isRecord(result) ? result.outcome : undefined;
+    if (outcome !== 'applied' && outcome !== 'unapplied' && outcome !== 'expired') throw new Error('invalid_outcome');
+    confirmedKeys.set(key, outcome);
+    return outcome;
+  }
+
+  // 照合後の通信断では、控えを引き直さず、本人の最新状態の取得から再開する。
   async function resolveKey(key: string, owner: string, generation: number) {
     return navigator.locks.request(key, async () => {
       if (generation !== epoch) return;
-      try {
-        if (ownUnresolvedKey !== key && localStorage.getItem(key) === null) return;
-      } catch (cause) {
-        throw new PendingKeysUnavailable(KEY_READ_ERROR, { cause });
-      }
-      const result = await post(API + '/resolve', owner, { opId: keyId(key) });
-      if (generation !== epoch) return;
-      const outcome = isRecord(result) ? result.outcome : undefined;
-      if (outcome !== 'applied' && outcome !== 'unapplied' && outcome !== 'expired') throw new Error('invalid_outcome');
+      const outcome = await lookupOutcome(key, owner, generation);
+      if (!outcome || generation !== epoch) return;
       receiptOutcomes.add(outcome);
       if (!await read() || epoch !== generation) return;
       if (outcome === 'applied') lastOpId = keyId(key);
@@ -323,6 +340,7 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
         return false;
       }
       lastOpId = keyId(key);
+      confirmedKeys.set(key, 'applied');
       message = '保存しました。';
       clearKey(key);
       if (!pending) message = '';
