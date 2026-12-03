@@ -257,6 +257,7 @@ test('変更を試みた時の照合が期限切れなら、今回の未送信�
   await expect(page.locator('#message')).toContainText('今回の変更は送信していません');
   await expect(page.locator('#message')).toContainText('前回の操作結果は不明');
   await expect(page.locator('#content')).toHaveValue('次に送る作業');
+  await expect(page.locator('#start')).toBeEnabled();
   expect(await pendingKeys(page)).toEqual([]);
   expect(writes).toBe(0);
 });
@@ -295,4 +296,62 @@ test('初回取得で端末の保存領域を読めないときは原因を案�
   await page.locator('#retry').click();
   await expect(page.locator('#start')).toBeEnabled();
   await expect(page.locator('#notice')).toBeHidden();
+});
+
+/** @see ../docs/testing/perspectives/web/session-test.md */
+// Case: TC-002
+test('期限切れを受けた直後の通信断と、別の控えの照合結果を両方伝える', async ({ page }) => {
+  await open(page, 'expired-then-offline');
+  const prefix = await page.evaluate(async () => {
+    const owner = (await fetch('/api/state')).headers.get('X-Switchlog-Account');
+    const prefix = 'switchlog:pending:' + owner + ':';
+    localStorage.setItem(prefix + 'expired', '');
+    return prefix;
+  });
+  await page.route('**/api/operations/resolve', route => {
+    const outcome = route.request().postDataJSON().opId;
+    return route.fulfill({ status: 200, headers: { 'X-Switchlog-Account': route.request().headers()['x-switchlog-account'] },
+      json: { success: true, data: { outcome }, error: null } });
+  });
+  await page.route('**/api/state', route => route.abort());
+  await page.locator('#start').click();
+  const notice = page.locator('#message');
+  await expect(notice).toContainText('今回の変更は送信していません');
+  await expect(notice).toContainText('前回の操作結果は不明');
+  await expect(notice).toContainText('再取得');
+  expect(await pendingKeys(page)).toEqual([prefix + 'expired']);
+  await page.evaluate(prefix => {
+    localStorage.removeItem(prefix + 'expired');
+    localStorage.setItem(prefix + 'applied', '');
+    localStorage.setItem(prefix + 'unapplied', '');
+  }, prefix);
+  await page.unroute('**/api/state');
+  await page.locator('#retry').click();
+  await expect(page.locator('#start')).toBeEnabled();
+  for (const result of ['未反映', '反映済み', '結果不明']) await expect(notice).toContainText(result);
+  expect(await pendingKeys(page)).toEqual([]);
+});
+
+/** @see ../docs/testing/perspectives/web/session-test.md */
+// Case: TC-002
+test('保存直前に端末のキーを一度だけ読めなくても、回復後に未送信と再操作を案内する', async ({ page }) => {
+  await open(page, 'storage-before-submit');
+  await page.locator('#content').fill('保存をやり直す作業');
+  await page.evaluate(() => {
+    const storage = localStorage;
+    Object.defineProperty(window, 'localStorage', { configurable: true, get() {
+      Object.defineProperty(window, 'localStorage', { configurable: true, value: storage });
+      throw new DOMException('読み取り不能', 'SecurityError');
+    } });
+  });
+  let writes = 0;
+  page.on('request', request => { if (request.url().endsWith('/api/operations')) writes++; });
+  await page.locator('#start').click();
+  await expect(page.locator('#start')).toBeEnabled();
+  await expect(page.locator('#message')).toContainText('今回の変更は送信していません');
+  await expect(page.locator('#content')).toHaveValue('保存をやり直す作業');
+  expect(writes).toBe(0);
+  await submit(page, page.locator('#start'));
+  await expect(page.locator('#active-content')).toHaveText('保存をやり直す作業');
+  expect(writes).toBe(1);
 });

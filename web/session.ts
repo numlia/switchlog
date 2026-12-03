@@ -1,6 +1,6 @@
 import { assertState, CorruptStateError } from '../time-tracking/domain/tracking.ts';
 import type { Action } from '../time-tracking/domain/tracking.ts';
-import type { Command, View } from '../time-tracking/usecases/log.ts';
+import type { Command, Outcome, View } from '../time-tracking/usecases/log.ts';
 import { LAST_TIME, validTime } from '../time-tracking/domain/day.ts';
 
 export interface SessionSnapshot {
@@ -36,9 +36,19 @@ const DEVICE_ERROR = 'この端末に操作IDを保存できません。入力�
 const KEY_READ_ERROR = 'この端末に保存した操作IDを読み取れません。ブラウザーの保存設定を確認して再照合してください。';
 const CONFLICT = '別の操作が先に確定しました。今回の変更は未反映です。';
 const CLEANUP_ERROR = 'この端末から確認済みの操作IDを消去できません。再照合してください。';
-const NOT_SENT = '別の操作を確認したため、今回の変更は送信していません。';
+const NOT_SENT = '今回の変更は送信していません。';
 const EXPIRED = '照合期限を過ぎたため、前回の操作結果は不明です。最新の履歴を確認してください。';
 const INPUT_TOO_LARGE = '入力が上限を超えています。作業内容は1,024文字、プリセットは64行までです。長い場合は全体を短くしてください。';
+
+function receiptMessage(outcomes: ReadonlySet<Outcome>) {
+  if (!outcomes.size) return '';
+  if (outcomes.size === 1) {
+    if (outcomes.has('expired')) return EXPIRED;
+    return outcomes.has('applied') ? '前回の操作は反映済みです。' : '前回の操作は未反映です。';
+  }
+  const labels = { applied: '反映済み', unapplied: '未反映', expired: '照合期限切れ（結果不明）' };
+  return '以前の操作の照合結果は「' + Array.from(outcomes, outcome => labels[outcome]).join('」「') + '」です。最新の履歴を確認してください。';
+}
 
 class ApiError extends Error {
   readonly status: number;
@@ -108,14 +118,14 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
   let pending = false;
   let message = '読み込み中…';
   let submissionNotice = '';
-  let expiredReceipt = false;
+  const receiptOutcomes = new Set<Outcome>();
   let lastOpId: string | null = null;
   let ownUnresolvedKey: string | null = null;
 
   const ready = () => healthy && !busy && !pending && !!view;
   const now = () => view ? Math.min(LAST_TIME, view.serverNow + Math.floor(performance.now() - anchor)) : null;
   const publish = () => notify({ account, view, ready: ready(), busy, pending, healthy, identityPending, lastOpId,
-    message: submissionNotice + (expiredReceipt ? EXPIRED : '') + (message || (identityPending ? READ_ERROR : '')) });
+    message: submissionNotice + receiptMessage(receiptOutcomes) + (message || (identityPending ? READ_ERROR : '')) });
 
   function pendingKeys() {
     const prefix = KEY_PREFIX + account + ':';
@@ -143,7 +153,7 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
     if (account === identity) return;
     account = identity;
     submissionNotice = '';
-    expiredReceipt = false;
+    receiptOutcomes.clear();
     epoch++;
     view = null;
     busy = false;
@@ -244,11 +254,10 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
       if (generation !== epoch) return;
       const outcome = isRecord(result) ? result.outcome : undefined;
       if (outcome !== 'applied' && outcome !== 'unapplied' && outcome !== 'expired') throw new Error('invalid_outcome');
+      receiptOutcomes.add(outcome);
       if (!await read() || epoch !== generation) return;
       if (outcome === 'applied') lastOpId = keyId(key);
-      if (outcome === 'expired') expiredReceipt = true;
-      message = expiredReceipt ? ''
-        : outcome === 'applied' ? '前回の操作は反映済みです。' : '前回の操作は未反映です。';
+      message = '';
       clearKey(key);
     });
   }
@@ -326,13 +335,13 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
     const generation = epoch;
     busy = true;
     submissionNotice = '';
-    expiredReceipt = false;
+    receiptOutcomes.clear();
     message = '';
     publish();
     let opId: string | undefined;
     try {
       pending = pendingKeys().length > 0;
-      if (pending) submissionNotice = NOT_SENT;
+      if (pending) submissionNotice = '別の操作を確認したため、' + NOT_SENT;
       else {
         opId = 'r' + view.receiptCursor + '.' + crypto.randomUUID();
         onIssued?.(opId);
@@ -341,6 +350,7 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
     } catch (error) {
       if (epoch === generation) {
         pending = error instanceof PendingKeysUnavailable;
+        submissionNotice = NOT_SENT + '入力を確認して、もう一度操作してください。';
         message = pending ? KEY_READ_ERROR : DEVICE_ERROR;
       }
     } finally {
