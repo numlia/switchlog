@@ -284,5 +284,5 @@ export function createEditor({ session, attachPicker, snapshot }: EditorOptions)
     if (state && draft) draft = { ...draft, state };
   }
 
-  return { open, update, markSuggestion, settleSuggestion };
+  return { open, update, markSuggestion, settleSuggestion, get hasDraft() { return draft !== null; } };
 }

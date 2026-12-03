@@ -5,6 +5,8 @@ import type { Command } from '../time-tracking/usecases/log.ts';
 import { test, expect } from '@playwright/test';
 import { origin, minute, at, morning, headers, open, state, action, refresh, record, save, timerClick, pendingKeys, holdStateResponse } from './browser-helpers.ts';
 
+import { firstFrame, startupCases } from './theme-scenarios.ts';
+
 declare global {
   interface Window {
     waitForReadBody(): Promise<void>;
@@ -898,3 +900,11 @@ test('session-recovery TC-003 先着した別端末の編集と古い取得応�
     expect((await state(page)).rows.map(r => r.content)).toEqual(['先着した作業']);
   } finally { held.release(); await second.close(); }
 });
+
+for (const scenario of startupCases) {
+  /** @see ../docs/testing/perspectives/scripts/assets-test.md */
+  // Case: TC-003
+  test('theme-first-frame TC-003 ' + scenario.name + 'で最初のタイトルと入力欄の配色を決める', async ({ page }) => {
+    await firstFrame(page, scenario);
+  });
+}

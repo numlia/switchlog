@@ -4,6 +4,8 @@ import type { Command } from '../time-tracking/usecases/log.ts';
 import { test, expect } from '@playwright/test';
 import { at, morning, minute, headers, open, state, action, refresh, record, save, submit, timerClick, pendingKeys } from './browser-helpers.ts';
 
+import * as theme from './theme-scenarios.ts';
+
 const today = (time: string) => at('02', time);
 const clock = (page: Page, owner: string, time: number) => page.context().setExtraHTTPHeaders(headers(owner, time));
 const button = (where: Locator | Page, name: string) => where.getByRole('button', { name, exact: true });
@@ -683,3 +685,82 @@ test('history-order TC-006 表示設定の消去・不正値・読込失敗・�
   expect(await pendingKeys(page)).toEqual([]);
   expect(posts).toEqual([]);
 });
+
+/** @see ../docs/testing/perspectives/web/app-test.md */
+// Case: TC-008
+test('theme-dialog TC-008 配色を即時に切り替え、閉じ方にかかわらず次回に引き継ぐ', async ({ page }) => {
+  await theme.dialog(page);
+});
+
+/** @see ../docs/testing/perspectives/web/app-test.md */
+// Case: TC-009
+test('theme-tracking TC-009 計測中の過去日・集計・並び順・下書きを保つ', async ({ page }) => {
+  await theme.tracking(page);
+});
+
+/** @see ../docs/testing/perspectives/web/app-test.md */
+// Case: TC-010
+test('theme-width TC-010 320・699・700pxで状態とタイトルバーの操作が収まる', async ({ page }) => {
+  await theme.width(page);
+});
+
+/** @see ../docs/testing/perspectives/web/app-test.md */
+// Case: TC-011
+test('theme-profile TC-011 保存した配色はブラウザーのプロファイルに属する', async ({ playwright, page }, info) => {
+  await theme.profile(playwright.chromium, info.outputPath('theme-profile'), page);
+});
+
+for (const changed of [false, true]) {
+  /** @see ../docs/testing/perspectives/web/app-test.md */
+  // Case: TC-012
+  test('theme-identity TC-012 設定中の本人再確認から' + (changed ? '別人へ切り替える' : '同じ本人へ戻る'), async ({ page }) => {
+    await theme.identity(page, changed);
+  });
+}
+
+for (const kind of ['editor', 'presets'] as const) {
+  for (const outcome of ['draft', 'saved'] as const) {
+    /** @see ../docs/testing/perspectives/web/app-test.md */
+    // Case: TC-012
+    test('theme-identity TC-012 ' + (kind === 'editor' ? '記録' : 'プリセット') + '編集の復旧で' +
+      (outcome === 'saved' ? '設定中に完了した保存を再表示しない' : '設定を閉じてから下書きを復帰する'), async ({ page }) => {
+      await theme.suspendedEditor(page, kind, outcome);
+    });
+  }
+}
+
+/** @see ../docs/testing/perspectives/web/app-test.md */
+// Case: TC-012
+test('theme-identity TC-012 設定中にプリセット保存が競合すると、編集再開時に未反映と表示する', async ({ page }) => {
+  await theme.suspendedEditor(page, 'presets', 'conflict');
+});
+
+for (const scenario of theme.startupCases.filter(s => s.fault || s.value === '' || s.value === 'DARK')) {
+  /** @see ../docs/testing/perspectives/web/app-test.md */
+  // Case: TC-013
+  test('theme-read TC-013 ' + scenario.name + 'でライトを選び、保存内容を維持する', async ({ page }) => {
+    await theme.readFailure(page, scenario);
+  });
+}
+
+/** @see ../docs/testing/perspectives/web/app-test.md */
+// Case: TC-014
+test('theme-write-reload TC-014 保存失敗後の再読で最後に保存した配色へ戻る', async ({ page }) => {
+  await theme.writeReload(page);
+});
+
+/** @see ../docs/testing/perspectives/web/app-test.md */
+// Case: TC-015
+test('theme-write-recover TC-015 同じページで次の保存が成功すると通知が消える', async ({ page }) => {
+  await theme.writeRecover(page);
+});
+
+for (const width of [360, 1040]) {
+  for (const color of ['light', 'dark'] as const) {
+    /** @see ../docs/testing/perspectives/web/app-test.md */
+    // Case: TC-016
+    test('theme-surfaces TC-016 ' + width + 'px・' + (color === 'dark' ? 'ダーク' : 'ライト') + 'で各画面の文字とフォーカスを識別できる', async ({ page }) => {
+      await theme.surfaceColors(page, width, color);
+    });
+  }
+}

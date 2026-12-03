@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja">
+<html lang="ja" data-theme-key="switchlog:theme">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -7,16 +7,20 @@
   <title>Switchlog</title>
   <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
   <link rel="icon" type="image/svg+xml" href="/icons/switchlog.svg?v=2">
+  <script src="/start.mjs"></script>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <header class="mast">
     <div class="mast-inner">
-      <img class="mark" src="/icons/switchlog.svg?v=2" alt="" width="32" height="32"><h1>Switchlog</h1>
-      <span id="live-phase" hidden></span>
+      <div class="mast-heading">
+        <div class="mast-name"><img class="mark" src="/icons/switchlog.svg?v=2" alt="" width="32" height="32"><h1>Switchlog</h1></div>
+        <span id="live-phase" hidden></span>
+      </div>
       <button class="mode-switch" type="button" data-tab="summary" aria-controls="timer history summary" hidden>
         <span class="mode-icon" aria-hidden="true"></span><span id="mode-label">集計へ</span>
       </button>
+      <button type="button" id="settings-open" aria-label="設定" aria-haspopup="dialog" aria-controls="settings-dialog">⚙︎</button>
     </div>
   </header>
   <main data-pane="history">
@@ -123,6 +127,15 @@
       <div class="dialog-actions"><button type="button" id="presets-cancel">キャンセル</button><button type="button" class="primary" id="presets-save">保存</button></div>
     </dialog>
   </main>
-  <script type="module" src="./start.mjs"></script>
+  <dialog id="settings-dialog" aria-labelledby="settings-heading">
+    <h2 id="settings-heading">設定</h2>
+    <fieldset class="theme-options">
+      <legend>配色</legend>
+      <label><input type="radio" name="theme" value="light">ライト</label>
+      <label><input type="radio" name="theme" value="dark">ダーク</label>
+    </fieldset>
+    <p class="dialog-status" role="status"></p>
+    <div class="dialog-actions"><button type="button" id="settings-close">閉じる</button></div>
+  </dialog>
 </body>
 </html>
