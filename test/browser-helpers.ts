@@ -4,6 +4,13 @@ import type { State, Action } from '../time-tracking/domain/tracking.ts';
 import type { View, Command } from '../time-tracking/usecases/log.ts';
 import { expect } from '@playwright/test';
 
+declare global {
+  interface Window {
+    waitForStateRelease(): Promise<void>;
+    finishStateDelivery(): Promise<void>;
+  }
+}
+
 export const origin = 'http://127.0.0.1:4173';
 export const minute = 60_000;
 export const at = (day: string, time: string) => Date.parse('2026-12-' + day + 'T' + time + '+09:00');
@@ -34,9 +41,36 @@ export async function action(page: Page, action: Action, opId: string = crypto.r
   return responseView(body);
 }
 export async function refresh(page: Page) {
-  const response = page.waitForResponse(r => r.url().endsWith('/api/state'));
+  const issued = page.waitForRequest(request => request.url().endsWith('/api/state'));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await response;
+  await (await issued).response();
+}
+
+export async function holdStateResponse(page: Page, onNavigation = false) {
+  const reached = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  const delivered = Promise.withResolvers<void>();
+  await page.exposeFunction('waitForStateRelease', () => {
+    reached.resolve();
+    return release.promise;
+  });
+  await page.exposeFunction('finishStateDelivery', () => delivered.resolve());
+  function install() {
+    const fetch = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      if (args[0] !== '/api/state') return fetch(...args);
+      window.fetch = fetch;
+      const response = await fetch(...args);
+      const data = await response.json();
+      response.json = async () => data;
+      await window.waitForStateRelease();
+      // 本文は読み取り済み。次のタスクでは、この応答を採用・破棄する Promise の継続が完了している。
+      setTimeout(() => window.finishStateDelivery(), 0);
+      return response;
+    };
+  }
+  if (onNavigation) await page.addInitScript(install);
+  else await page.evaluate(install);
+  return { reached: reached.promise, release: () => release.resolve(), delivered: delivered.promise };
 }
 export const record = (page: Page, id: string) => page.locator('.record[data-id="' + id + '"]');
 export async function save(page: Page) {

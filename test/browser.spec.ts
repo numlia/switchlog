@@ -3,7 +3,13 @@ import type { Page } from '@playwright/test';
 import type { Action } from '../time-tracking/domain/tracking.ts';
 import type { Command } from '../time-tracking/usecases/log.ts';
 import { test, expect } from '@playwright/test';
-import { origin, minute, at, morning, headers, open, state, action, refresh, record, save, timerClick, pendingKeys } from './browser-helpers.ts';
+import { origin, minute, at, morning, headers, open, state, action, refresh, record, save, timerClick, pendingKeys, holdStateResponse } from './browser-helpers.ts';
+
+declare global {
+  interface Window {
+    waitForReadBody(): Promise<void>;
+  }
+}
 
 /** @see ../docs/testing/perspectives/scripts/assets-test.md */
 // Case: TC-001
@@ -93,6 +99,8 @@ test('timer-and-picker TC-002 本人の別端末で20分から復帰', async ({ 
   const other = await browser.newContext();
   try {
     const second = await other.newPage();
+    await second.clock.install({ time: morning });
+    await second.clock.pauseAt(morning + minute);
     await open(second, owner, morning + 35 * minute);
     await expect(second.locator('#elapsed')).toHaveText('00:15:00');
     await expect(second.locator('#resume')).toHaveText('#設計 Aに戻る');
@@ -550,70 +558,90 @@ async function exact(page: Page, cmd: Command) {
 test('session-recovery TC-001 低速GETが次の定期取得をまたぐ', async ({ page }) => {
   await page.clock.install({ time: morning });
   await page.context().setExtraHTTPHeaders(headers('slow-first-read', morning));
-  const reached = Promise.withResolvers<void>();
   const first = Promise.withResolvers<void>(), following = Promise.withResolvers<void>();
+  const firstBody = Promise.withResolvers<void>(), nextBody = Promise.withResolvers<void>();
   let reads = 0;
-  await page.route('**/api/state', async route => {
-    const gate = ++reads === 1 ? first : following;
-    const response = await route.fetch();
-    reached.resolve();
-    await gate.promise;
-    await route.fulfill({ response });
+  await page.exposeFunction('waitForReadBody', () => {
+    const initial = ++reads === 1;
+    (initial ? firstBody : nextBody).resolve();
+    return (initial ? first : following).promise;
+  });
+  await page.addInitScript(() => {
+    const decode = Response.prototype.json;
+    Response.prototype.json = async function () {
+      const body = await decode.call(this);
+      if (this.url.endsWith('/api/state')) {
+        await window.waitForReadBody();
+      }
+      return body;
+    };
   });
   try {
     await page.goto(origin);
-    await reached.promise;
+    await firstBody.promise;
     await page.clock.fastForward(16_000);
+    await nextBody.promise;
     first.resolve();
     await expect(page.locator('#phase')).toHaveText('未計測');
     await page.fill('#content', '入力可能');
     await expect(page.locator('#start')).toBeEnabled();
-  } finally {
-    first.resolve();
-    following.resolve();
-    await page.unrouteAll({ behavior: 'wait' });
-  }
+  } finally { first.resolve(); following.resolve(); }
 });
 /** @see ../docs/testing/perspectives/web/session-test.md */
 // Case: TC-002
-test('session-recovery TC-002 初回の旧本人GETの直後に新本人GETが届く', async ({ page, request }) => {
-  const first = { owner: 'initial-owner', content: '最初に取得した作業', reached: Promise.withResolvers<void>(), release: Promise.withResolvers<void>() };
-  const second = { owner: 'next-owner', content: '切り替え先の作業', reached: Promise.withResolvers<void>(), release: Promise.withResolvers<void>() };
-  for (const { owner, content } of [first, second]) {
-    const identity = headers(owner, morning);
-    const get = await request.get(origin + '/api/state', { headers: identity });
-    const saved = await request.post(origin + '/api/operations', {
-      headers: { ...identity, Origin: origin, 'X-Switchlog-Account': get.headers()['x-switchlog-account'] },
-      data: { opId: 'start', baseVersion: 0, action: { kind: 'start', content } },
+for (const firstOwner of ['旧本人', '新本人']) {
+  test('session-recovery TC-002 初回取得は' + firstOwner + 'の応答が先着', async ({ page, request }) => {
+    const order = firstOwner === '旧本人' ? 'old-first' : 'new-first';
+    const first = { owner: 'initial-' + order, content: '最初に取得した作業' };
+    const second = { owner: 'next-' + order, content: '切り替え先の作業' };
+    const nextReached = Promise.withResolvers<void>(), nextRelease = Promise.withResolvers<void>();
+    for (const { owner, content } of [first, second]) {
+      const identity = headers(owner, morning);
+      const get = await request.get(origin + '/api/state', { headers: identity });
+      const saved = await request.post(origin + '/api/operations', {
+        headers: { ...identity, Origin: origin, 'X-Switchlog-Account': get.headers()['x-switchlog-account'] },
+        data: { opId: 'start', baseVersion: 0, action: { kind: 'start', content } },
+      });
+      expect(saved.status()).toBe(200);
+    }
+    const initial = await holdStateResponse(page, true);
+    const reads: string[] = [];
+    await page.route('**/api/state', async route => {
+      const owner = route.request().headers()['x-test-owner'];
+      reads.push(owner);
+      if (owner === second.owner) {
+        nextReached.resolve();
+        await nextRelease.promise;
+      }
+      await route.continue();
     });
-    expect(saved.status()).toBe(200);
-  }
-  const reads: string[] = [];
-  await page.route('**/api/state', async route => {
-    const owner = route.request().headers()['x-test-owner'];
-    reads.push(owner);
-    const gate = owner === first.owner ? first : second;
-    const response = await route.fetch();
-    gate.reached.resolve();
-    await gate.release.promise;
-    await route.fulfill({ response });
+    try {
+      await page.context().setExtraHTTPHeaders(headers(first.owner, morning));
+      await page.goto(origin);
+      await initial.reached;
+      await page.context().setExtraHTTPHeaders(headers(second.owner, morning));
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await nextReached.promise;
+      if (firstOwner === '旧本人') {
+        initial.release();
+        await expect(page.locator('#active-content')).toHaveText(first.content);
+        await page.fill('#content', '旧本人の下書き');
+        nextRelease.resolve();
+        await expect(page.locator('#active-content')).toHaveText(second.content);
+        await expect(page.locator('#content')).toHaveValue('');
+      } else {
+        nextRelease.resolve();
+        await expect(page.locator('#active-content')).toHaveText(second.content);
+        await page.fill('#content', '新本人の下書き');
+        initial.release();
+        await initial.delivered;
+        await expect(page.locator('#active-content')).toHaveText(second.content);
+        await expect(page.locator('#content')).toHaveValue('新本人の下書き');
+      }
+      expect(reads).toEqual([first.owner, second.owner]);
+    } finally { nextRelease.resolve(); initial.release(); }
   });
-  try {
-    await page.context().setExtraHTTPHeaders(headers(first.owner, morning));
-    await page.goto(origin);
-    await first.reached.promise;
-    await page.context().setExtraHTTPHeaders(headers(second.owner, morning));
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await second.reached.promise;
-    first.release.resolve();
-    await expect(page.locator('#active-content')).toHaveText(first.content);
-    await page.fill('#content', '旧本人の下書き');
-    second.release.resolve();
-    await expect(page.locator('#active-content')).toHaveText(second.content);
-    await expect(page.locator('#content')).toHaveValue('');
-    expect(reads).toEqual([first.owner, second.owner]);
-  } finally { first.release.resolve(); second.release.resolve(); }
-});
+}
 /** @see ../docs/testing/perspectives/web/session-test.md */
 // Case: TC-002
 test('session-recovery TC-002 本人切り替え後に旧GETが届く', async ({ page }) => {
@@ -621,30 +649,20 @@ test('session-recovery TC-002 本人切り替え後に旧GETが届く', async ({
   await action(page, { kind: 'start', content: '旧本人の作業' }, 'old');
   await refresh(page);
   await expect(page.locator('#active-content')).toHaveText('旧本人の作業');
-  const reached = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
-  let hold = true;
-  await page.route('**/api/state', async route => {
-    if (!hold) return route.continue();
-    hold = false;
-    const response = await route.fetch();
-    reached.resolve();
-    await release.promise;
-    await route.fulfill({ response });
-  });
+  const held = await holdStateResponse(page);
   try {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await reached.promise;
+    await held.reached;
     await page.context().setExtraHTTPHeaders(headers('after-switch', morning));
     await refresh(page);
     await expect(page.locator('#phase')).toHaveText('未計測');
     await page.fill('#content', '新本人の下書き');
-    const delivered = page.waitForResponse(r => r.url().endsWith('/api/state'));
-    release.resolve();
-    await delivered;
+    held.release();
+    await held.delivered;
     await expect(page.locator('#phase')).toHaveText('未計測');
     await expect(page.locator('#content')).toHaveValue('新本人の下書き');
     await expect(page.locator('#active-content')).toBeHidden();
-  } finally { release.resolve(); }
+  } finally { held.release(); }
 });
 /** @see ../docs/testing/perspectives/web/session-test.md */
 // Case: TC-002
@@ -770,13 +788,11 @@ test('session-recovery TC-002 操作IDの保存失敗と本人切り替え後の
   await expect(page.locator('#phase')).toHaveText('未計測');
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
-  const completed = Promise.withResolvers<void>();
   await page.route('**/api/operations', async route => {
     const response = await route.fetch();
     reached.resolve();
     await release.promise;
     await route.fulfill({ response });
-    completed.resolve();
   });
   await page.fill('#content', '旧本人の作業');
   await page.click('#start');
@@ -784,8 +800,10 @@ test('session-recovery TC-002 操作IDの保存失敗と本人切り替え後の
   await page.context().setExtraHTTPHeaders(headers('new-owner', morning));
   await refresh(page);
   await expect(page.locator('#content')).toHaveValue('');
+  const [key] = await pendingKeys(page);
+  expect(key).toBeTruthy();
   release.resolve();
-  await completed.promise;
+  await page.evaluate(key => navigator.locks.request(key, () => {}), key);
   await expect(page.locator('#phase')).toHaveText('未計測');
   await expect(page.locator('#active-content')).toBeHidden();
   expect((await state(page)).rows).toEqual([]);
@@ -807,7 +825,8 @@ for (const endpoint of ['operations', 'resolve']) {
 
       const reloading = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
       let command: Command | undefined;
-      const rejected = { status, json: { success: false, error: 'account_changed', data: null } };
+      const error = status === 401 ? 'unauthenticated' : 'account_changed';
+      const rejected = { status, json: { success: false, error, data: null } };
       await page.route('**/api/operations', route => {
         command = route.request().postDataJSON();
         return endpoint === 'operations' ? route.fulfill(rejected) : route.abort();
@@ -852,29 +871,19 @@ test('session-recovery TC-003 先着した別端末の編集と古い取得応�
   await record(page, 'target').click();
   await page.fill('#edit-content', '後着の下書き');
   const second = await browser.newContext();
-  const reached = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  const held = await holdStateResponse(page);
   try {
     const peer = await second.newPage();
     await open(peer, owner);
-    let delay = true;
-    await page.route('**/api/state', async route => {
-      if (!delay) return route.continue();
-      delay = false;
-      const response = await route.fetch();
-      reached.resolve();
-      await release.promise;
-      await route.fulfill({ response });
-    });
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await reached.promise;
+    await held.reached;
     await record(peer, 'target').click();
     await peer.fill('#edit-content', '先着した作業');
     await save(peer);
     await refresh(page);
     await expect(record(page, 'target')).toContainText('先着した作業');
-    const delivered = page.waitForResponse(r => r.url().endsWith('/api/state'));
-    release.resolve();
-    await delivered;
+    held.release();
+    await held.delivered;
     await expect(record(page, 'target')).toContainText('先着した作業');
     const revisions: number[] = [];
     page.on('request', req => { if (req.url().endsWith('/api/operations')) revisions.push(req.postDataJSON().baseVersion); });
@@ -887,5 +896,5 @@ test('session-recovery TC-003 先着した別端末の編集と古い取得応�
     }
     expect(revisions).toEqual([1, 1]);
     expect((await state(page)).rows.map(r => r.content)).toEqual(['先着した作業']);
-  } finally { release.resolve(); await second.close(); }
+  } finally { held.release(); await second.close(); }
 });

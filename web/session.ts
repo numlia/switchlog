@@ -110,6 +110,7 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
   let epoch = 0;
   let readSeq = 0;
   let lastRead = 0;
+  let lastHeader = 0;
   let view: View | null = null;
   let anchor = 0;
   let healthy = false;
@@ -212,22 +213,26 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
     const seq = ++readSeq;
     try {
       const response = await accountResponse('/api/state');
-      if (seq <= lastRead) return false;
-      lastRead = seq;
       const identity = response.headers.get(ACCOUNT);
+      if (seq <= lastRead) return false;
+      if (seq < lastHeader && (identity !== account || !response.ok)) return false;
+      lastHeader = Math.max(lastHeader, seq);
+      // 初回だけは同じ本人の後続本文を待たず、先に読み終えた状態を表示する。
+      if (view || (account !== null && identity !== account) || !response.ok) lastRead = seq - 1;
       if (identity !== account) {
         switchAccount(identity);
         publish();
       }
       const data = await responseData(response);
-      if (seq !== lastRead) return false;
+      if (seq <= lastRead || identity !== account) return false;
       accept(data);
+      lastRead = seq;
       identityPending = false;
       if (!healthy) message = '';
       healthy = true;
       return true;
     } catch (error) {
-      if (seq < lastRead) return false;
+      if (seq < lastRead || seq < lastHeader) return false;
       lastRead = seq;
       readFailure(error);
       return false;
