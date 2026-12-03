@@ -9,7 +9,12 @@
   --paper: #f3f4ef;
   --surface: #fff;
   --primary: var(--navy);
-  --on-gold: #142f3e;
+  --on-strong: #fff;
+  --on-strong-muted: #c9dbdc;
+  --accent-ink: var(--ink);
+  --accent-fill: var(--gold);
+  --accent-border: #cca13d;
+  --mast-rule: var(--gold);
   --control-border: #829795;
   --subtle: #f4f7f5;
   --selected: #e7efec;
@@ -26,24 +31,32 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ink: #edf3ef;
-  --paper: #10232c;
-  --surface: #193540;
-  --navy: #0c2029;
-  --primary: #345b6b;
-  --muted: #b3c9cb;
-  --border: #47636c;
-  --control-border: #759198;
-  --subtle: #213e48;
-  --selected: #365964;
-  --focus: #94def6;
-  --warning: #f9cf94;
-  --notice-surface: #463b2b;
-  --danger: #ffb2a8;
-  --danger-fill: #963b34;
-  --task: #88dfb5;
-  --interrupt: #f3c675;
-  --backdrop: #030e16a6;
+  --ink: #a4b0b8;
+  --paper: #171e28;
+  --surface: #222a32;
+  --navy: #0f2c3e;
+  --primary: #32373f;
+  --muted: #97a1aa;
+  --on-strong: var(--ink);
+  --on-strong-muted: var(--muted);
+  --gold: #deaa22;
+  --accent-ink: var(--gold);
+  --accent-fill: #3b3935;
+  --accent-border: #776339;
+  --border: #38414a;
+  --mast-rule: var(--border);
+  --control-border: #6d7882;
+  --subtle: #29313a;
+  --selected: var(--primary);
+  --focus: #afc3d1;
+  --warning: #d4b77f;
+  --notice-surface: #332e27;
+  --danger: #dc9f99;
+  --danger-fill: #57332f;
+  --task: #8cb5a2;
+  --interrupt: #c5aa73;
+  --backdrop: #0a1419a6;
+  accent-color: var(--gold);
 }
 * { box-sizing: border-box; }
 html, dialog, textarea { scrollbar-width: none; }
@@ -60,10 +73,10 @@ input, textarea { border: 1px solid var(--control-border); border-radius: .45rem
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 label { display: block; font-size: .84rem; font-weight: 700; margin: 0 0 .45rem; }
 h1, h2, h3, p { margin: 0; }
-.mast, .timer-card { --focus: #94def6; }
-.mast { background: var(--navy); border-bottom: 3px solid var(--gold); }
+:root:not([data-theme="dark"]) :is(.mast, .timer-card) { --focus: #94def6; }
+.mast { background: var(--navy); border-bottom: 3px solid var(--mast-rule); }
 .mast-inner, main { width: min(100% - 2rem, 68rem); margin-inline: auto; }
-.mast-inner { display: flex; align-items: center; gap: .65rem; min-height: 3.25rem; color: #fff; }
+.mast-inner { display: flex; align-items: center; gap: .65rem; min-height: 3.25rem; color: var(--on-strong); }
 .mast-heading, .mast-name { display: flex; align-items: center; gap: inherit; }
 .mast-heading { flex: 1; flex-wrap: wrap; row-gap: 0; }
 .mast-name { min-height: 44px; }
@@ -76,12 +89,13 @@ main { padding-block: clamp(.75rem, 2vw, 1.5rem) 2rem; }
 .notice button { flex: none; }
 .timer-card { position: relative; min-width: 0; background: var(--navy); border-radius: .85rem; }
 .timer-display, .timer-controls { padding: clamp(.85rem,2.2vw,1.5rem); min-width: 0; }
-.timer-display { color: #fff; container-type: inline-size; }
+.timer-display { color: var(--on-strong); container-type: inline-size; }
 .timer-card:has(#stop:not([hidden])) .phase { min-height: 1.7rem; padding-right: 5rem; }
-#stop { position: absolute; top: .38rem; right: .65rem; padding: .38rem .65rem; font-size: .83rem; color: white; background: transparent; border-color: #ffffff80; }
-.phase { display: flex; align-items: center; gap: .55rem; margin-bottom: .25rem; color: #c9dbdc; font-size: .79rem; font-weight: 650; }
+#stop { position: absolute; top: .38rem; right: .65rem; padding: .38rem .65rem; font-size: .83rem; color: var(--on-strong); background: transparent; border-color: #ffffff80; }
+.phase { display: flex; align-items: center; gap: .55rem; margin-bottom: .25rem; color: var(--on-strong-muted); font-size: .79rem; font-weight: 650; }
 .lamp { display: block; border-radius: 100%; width: .55rem; height: .55rem; background: #97b0b4; }
 .timer-card[data-phase=task] .lamp { background: #7cdbab; }
+:root[data-theme="dark"] .timer-card[data-phase=task] .lamp { background: var(--task); }
 .timer-card[data-phase=interrupt] .lamp { background: var(--gold); }
 #active-content { font-weight: 700; font-size: 1.08rem; overflow-wrap: anywhere; }
 .timer-row { display: grid; grid-template-columns: max-content minmax(0,1fr); align-items: center; gap: .6rem; margin-top: .35rem; }
@@ -100,8 +114,8 @@ main { padding-block: clamp(.75rem, 2vw, 1.5rem) 2rem; }
 .suggestion button:last-child { flex: none; border-inline-start: 0; border-radius: 0 1rem 1rem 0; }
 .actions:has(button:not([hidden])) { margin-top: .6rem; }
 .actions button { overflow-wrap: anywhere; max-width: 100%; }
-.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
-.accent { color: var(--on-gold); background: var(--gold); border-color: #cca13d; }
+.primary { background: var(--primary); border-color: var(--primary); color: var(--on-strong); }
+.accent { color: var(--accent-ink); background: var(--accent-fill); border-color: var(--accent-border); }
 .day-section { margin-top: clamp(.95rem,2.5vw,1.75rem); }
 .day-controls { display: flex; align-items: center; gap: .5rem; margin-bottom: 1rem; }
 .day-choice { position: relative; overflow: hidden; border-radius: .3rem; }
@@ -207,8 +221,8 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 1rem; }
   #summary .total, .desktop-heading { display: none; }
   .mobile-heading { display: inline; }
   main[data-pane=summary] .day-section { margin-top: 0; }
-  main[data-pane=summary]:has(.day-controls:not([hidden])) .summary-metric { display: grid; align-content: center; min-height: 5.5rem; padding: .7rem .85rem; border-radius: .85rem; background: var(--navy); color: white; }
-  .summary-metric span { font-size: .85rem; color: #c9dbdc; }
+  main[data-pane=summary]:has(.day-controls:not([hidden])) .summary-metric { display: grid; align-content: center; min-height: 5.5rem; padding: .7rem .85rem; border-radius: .85rem; background: var(--navy); color: var(--on-strong); }
+  .summary-metric span { font-size: .85rem; color: var(--on-strong-muted); }
   .summary-metric strong { font-size: 2rem; font-variant-numeric: tabular-nums; line-height: 1.2; }
 }
 @media (min-width: 700px) {
