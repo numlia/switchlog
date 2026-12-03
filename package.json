@@ -4,7 +4,7 @@
   "packageManager": "pnpm@12.25.1",
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.prototype.json && tsc -p tsconfig.node.json",
+    "typecheck": "tsc -p tsconfig.web.json && tsc -p tsconfig.prototype.json && tsc -p tsconfig.node.json",
     "build:prototype": "node scripts/prototype.ts",
     "check:prototype": "node scripts/prototype.ts --check && node --test test/prototype.test.ts"
   },
