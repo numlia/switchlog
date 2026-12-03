@@ -2,17 +2,19 @@ import type { Action, Interval, State } from './tracking.ts';
 import { BusinessError, normalizeContent, reactivateTags, remember } from './content.ts';
 import { assertNewIntervalId, assertState, CorruptStateError } from './tracking.ts';
 
+import { validTime } from './day.ts';
+
 export type HistoryAction = Extract<Action, { kind: 'edit' | 'add' | 'deleteRecord' }>;
 
 const STEP_MS = 5 * 60 * 1000;
 
 export function stepTime(at: number, direction: 1 | -1) {
-  if (!Number.isSafeInteger(at) || (direction !== 1 && direction !== -1)) {
+  if (!validTime(at) || (direction !== 1 && direction !== -1)) {
     throw new BusinessError('5分送りの時刻と方向を確認してください。');
   }
   const grid = direction === 1 ? Math.floor(at / STEP_MS) : Math.ceil(at / STEP_MS);
   const result = (grid + direction) * STEP_MS;
-  if (!Number.isSafeInteger(result)) throw new BusinessError('指定できる時刻の範囲を超えています。');
+  if (!validTime(result)) throw new BusinessError('指定できる時刻の範囲を超えています。');
   return result;
 }
 
@@ -25,7 +27,7 @@ export function linkedNeighbors(rows: Interval[], target: Interval) {
 }
 
 function checkSpan(start: number, end: number | null, at: number) {
-  if (!Number.isSafeInteger(start) || end === null || !Number.isSafeInteger(end)) {
+  if (!validTime(start) || end === null || !validTime(end)) {
     throw new BusinessError('開始と終了の時刻を確認してください。');
   }
   if (end <= start) throw new BusinessError('終了は開始より後の時刻にしてください。');
@@ -38,7 +40,7 @@ function editRows(rows: Interval[], target: Interval, action: Extract<Action, { 
   if (target.end === null) {
     if (action.end !== undefined) throw new BusinessError('計測中の終了時刻は変更できません。');
     if (action.start !== undefined) {
-      if (!Number.isSafeInteger(start)) throw new BusinessError('開始時刻を確認してください。');
+      if (!validTime(start)) throw new BusinessError('開始時刻を確認してください。');
       if (start > at) throw new BusinessError('未来の時刻は記録できません。');
     }
   } else {
@@ -63,7 +65,7 @@ function editRows(rows: Interval[], target: Interval, action: Extract<Action, { 
 
 export function propose(state: State, action: HistoryAction, at: number, id: string): { state: State; changed: string[] } {
   assertState(state);
-  if (!Number.isSafeInteger(at)) throw new BusinessError('現在時刻を確認できません。');
+  if (!validTime(at)) throw new BusinessError('現在時刻を確認できません。');
   if (action?.kind === 'deleteRecord') {
     const target = state.rows.find(row => row.id === action.id);
     if (!target) throw new BusinessError('削除する記録が見つかりません。');

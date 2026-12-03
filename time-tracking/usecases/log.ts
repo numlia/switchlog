@@ -2,6 +2,7 @@ import { assertState, CorruptStateError, transition } from '../domain/tracking.t
 import type { Action, State } from '../domain/tracking.ts';
 import { propose } from '../domain/history.ts';
 import { forgetSuggestion } from '../domain/content.ts';
+import { validTime } from '../domain/day.ts';
 
 export interface Command { opId: string; baseVersion: number; action: Action }
 export type Outcome = 'applied' | 'unapplied' | 'expired';
@@ -76,7 +77,7 @@ export function makeLog(store: Store, clock: () => number) {
 
   function serverTime() {
     const at = clock();
-    if (!Number.isSafeInteger(at)) throw new Error('保存側の時計が不正です。');
+    if (!validTime(at)) throw new Error('保存側の時計が不正です。');
     return at;
   }
 
@@ -104,9 +105,9 @@ export function makeLog(store: Store, clock: () => number) {
   }
 
   async function execute(owner: string, command: Command, registerOwner = false): Promise<View> {
+    const { state } = await load(owner);
     const receipt = await store.receipt(owner, command.opId);
     if (receipt !== null) return replay(owner, command, receipt);
-    const { state } = await load(owner);
     if (command.baseVersion < state.version) return afterConflict(owner, command, state.version);
     if (command.baseVersion > state.version) throw new LogError('invalid_version');
 

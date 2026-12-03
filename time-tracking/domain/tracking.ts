@@ -1,4 +1,5 @@
 import { BusinessError, normalizeContent, presetLines, reactivateTags, RECENT_LIMIT, remember, tagsOf } from './content.ts';
+import { validTime } from './day.ts';
 
 export { BusinessError };
 
@@ -62,12 +63,12 @@ const validList = (list: unknown): list is string[] => Array.isArray(list) && li
 function validRow(row: unknown): row is Interval {
   return record(row) && validIdentifier(row.id)
     && (row.kind === 'task' || row.kind === 'interrupt') && validText(row.content)
-    && integer(row.start) && (row.end === null || (integer(row.end) && row.end > row.start));
+    && validTime(row.start) && (row.end === null || (validTime(row.end) && row.end > row.start));
 }
 
 export function assertState(state: unknown): asserts state is State {
   if (!record(state) || !validCount(state.version) || !validCount(state.carry) || !Array.isArray(state.rows)
-      || (state.lastBoundary !== null && !integer(state.lastBoundary))
+      || (state.lastBoundary !== null && !validTime(state.lastBoundary))
       || !validList(state.presets) || !validList(state.recent) || state.recent.length > RECENT_LIMIT
       || !validList(state.hiddenTags) || !state.hiddenTags.every(tag => tagsOf(tag)[0] === tag)) {
     throw new CorruptStateError();
@@ -134,7 +135,7 @@ function nextSegment(state: State, action: Action, active: Interval | undefined,
 
 export function transition(state: State, action: Action, at: number, id: string): State {
   assertState(state);
-  if (!Number.isSafeInteger(at)) throw new BusinessError('計測時刻を確定できません。');
+  if (!validTime(at)) throw new BusinessError('計測時刻を確定できません。');
   if (action?.kind === 'presets') return { ...state, presets: presetLines(action.lines) };
   if (state.lastBoundary !== null && at < state.lastBoundary) {
     throw new BusinessError('直前の計測時刻より前の操作は記録できません。');

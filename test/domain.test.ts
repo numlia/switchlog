@@ -104,6 +104,11 @@ test('day TC-001 05時境界と深夜の表示', () => {
   const cross = row('a', '作業', morning - 10 * M, morning + 10 * M);
   for (const d of ['2026-11-30', day]) assert.equal(summarize([cross], d, morning + DAY).total, 10 * M);
   assert.equal(cross.start, morning - 10 * M);
+  assert.equal(summarize([cross], day, morning + 8 * M).total, 10 * M);
+  assert.equal(summarize([{ ...cross, end: null }], day, morning + 8 * M).total, 8 * M);
+  const ancient = row('old', '作業', Number.MIN_SAFE_INTEGER, morning);
+  assert.throws(() => assertState({ ...initial, rows: [ancient] }), CorruptStateError);
+  assert.throws(() => propose(initial, { ...ancient, kind: 'add' }, morning, 'old'), BusinessError);
   assert.equal(clockLabel(morning + DAY, day), '29:00');
   assert.equal(clockLabel(at('00:30') + DAY, day), '24:30');
   assert.equal(summarize([row('a', '深夜', at('23:40'), at('01:10') + DAY)], day, morning + DAY).total, 90 * M);

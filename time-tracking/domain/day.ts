@@ -12,6 +12,14 @@ const START_HOUR = 5;
 const DAY_OFFSET = JST_OFFSET - START_HOUR * HOUR;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
+// 日付欄と作業日の両方に西暦4桁で表示できる日本時間の範囲。
+export const FIRST_WORKDAY = '0001-01-01';
+const FIRST_TIME = Date.parse(FIRST_WORKDAY + 'T05:00:00+09:00');
+export const LAST_TIME = Date.parse('9999-12-31T23:59:59.999+09:00');
+export function validTime(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= FIRST_TIME && value <= LAST_TIME;
+}
+
 export function workday(at: number) {
   return new Date(at + DAY_OFFSET).toISOString().split('T')[0];
 }
@@ -53,11 +61,11 @@ export function tagGroupKey(tags: string[]) {
 
 export function summarize(rows: Interval[], day: string, now: number) {
   const startOfDay = workdayStart(day);
-  const cutoff = Math.min(now, startOfDay + DAY);
+  const endOfDay = startOfDay + DAY;
   const timeline = [];
   for (const row of rows) {
     const start = Math.max(row.start, startOfDay);
-    const end = Math.min(row.end ?? now, cutoff);
+    const end = Math.min(row.end ?? now, endOfDay);
     if (end > start) timeline.push({ ...row, start, end });
   }
   timeline.sort((a, b) => a.start - b.start);

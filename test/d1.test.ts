@@ -185,6 +185,18 @@ test('replay TC-003 期限切れの両結果を不明にし、履歴を保って
 /** @see ../docs/testing/perspectives/time-tracking/infrastructure/d1-test.md */
 // Case: TC-003
 test('replay TC-003 未反映だけでも直近1,024件を保ち、古い版0の書き込みを拒否する', async () => {
+  for (const applied of [true, false]) {
+    const legacy = 'legacy-overflow-' + applied;
+    if (applied) await log.execute(legacy, start);
+    else await log.resolve(legacy, start.opId);
+    await env.db.prepare('UPDATE operations SET recorded_at = 0 WHERE owner = ?').bind(legacy).run();
+    await env.db.prepare(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n < 1024)
+      INSERT INTO operations (owner, op_id, outcome, recorded_at)
+      SELECT ?, 'late-' || n, 'unapplied', 0 FROM seq`).bind(legacy).run();
+    await assert.rejects(log.execute(legacy, start), { code: 'receipt_expired' });
+    assert.equal(await log.resolve(legacy, start.opId), 'expired');
+    assert.equal((await log.read(legacy)).state.version, Number(applied));
+  }
   const owner = 'receipt-boundary';
   await env.db.prepare(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n < 1024)
     INSERT INTO operations (owner, op_id, outcome, recorded_at)
@@ -316,7 +328,17 @@ test('upgrade TC-004 D1の全移行後に区間・版・控えを復元する', 
       old.db.prepare("INSERT INTO intervals VALUES (?, 'same', 'task', ?, 10, 20)").bind(owner, completed.action.content),
       old.db.prepare("INSERT INTO operations VALUES (?, 'same', 'applied', 0, ?)").bind(owner, JSON.stringify(completed)),
     ]);
+    const longText = '長'.repeat(1025);
+    const legacy = { ...completed, action: { ...completed.action, content: longText } };
+    await old.db.batch([
+      old.db.prepare('INSERT INTO tracking_state VALUES (?, 1, ?, ?, NULL, 0, NULL)').bind('long-owner', '[]', JSON.stringify([longText])),
+      old.db.prepare("INSERT INTO intervals VALUES (?, 'same', 'task', ?, 10, 20)").bind('long-owner', longText),
+      old.db.prepare("INSERT INTO operations VALUES (?, 'same', 'applied', 0, ?)").bind('long-owner', JSON.stringify(legacy)),
+    ]);
     await applyMigrations(old.db, 'drizzle', 0);
+    const migrated = makeLog(makeStore(old.db), Date.now);
+    assert.equal(await migrated.resolve('long-owner', 'same'), 'applied');
+    assert.equal((await migrated.read('long-owner')).state.rows[0].content, longText);
     const recordedAt = old.db.prepare('SELECT recorded_at FROM operations WHERE owner = ? AND op_id = ?').bind(owner, 'same');
     assert.equal(await recordedAt.first('recorded_at'), 0);
     const request = new Request(origin + '/api/state', { headers: { [auth]: 'original-user', 'oai-authenticated-user-email': owner } });
@@ -348,6 +370,9 @@ test('upgrade TC-004 D1の全移行後に区間・版・控えを復元する', 
     assert.deepEqual(await makeStore(old.db).receipt(owner, 'same'), { baseVersion: 0, digest: await commandDigest(completed), outcome: 'applied' });
     await old.db.prepare("INSERT INTO operations (owner, op_id, outcome) VALUES (?, 'old-client', 'unapplied')").bind(owner).run();
     assert.deepEqual(await makeStore(old.db).receipt(owner, 'old-client'), { outcome: 'unapplied' });
+    await old.db.prepare("UPDATE operations SET recorded_at = -1 WHERE owner = ? AND op_id = 'same'").bind(owner).run();
+    await assert.rejects(oldLog.read(owner), { code: 'corrupt_state' });
+    await assert.rejects(makeStore(old.db).receipt(owner, 'same'), { code: 'corrupt_state' });
   } finally { await old.close(); }
 });
 

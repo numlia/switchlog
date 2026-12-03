@@ -45,7 +45,7 @@ interface ReceiptRow {
 
 const versionStats = z.object({
   cursor: z.int(), retired_applied: z.int(), retained: z.int(),
-  count: z.int(), first: z.int().nullable(), last: z.int().nullable(), oldest: z.int().nullable(),
+  count: z.int(), first: z.int().nullable(), last: z.int().nullable(), oldest: z.int().nonnegative().nullable(),
 });
 
 function parseJson(raw: unknown): unknown {
@@ -81,7 +81,8 @@ async function receiptOf(row: ReceiptRow | undefined, opId: string): Promise<Rec
     if (issuedCursor(opId) < row.retired) throw new LogError('receipt_expired');
     return null;
   }
-  if (row.recorded_at !== null && row.recorded_at > 0 && row.recorded_at <= cutoff()) throw new LogError('receipt_expired');
+  if (row.recorded_at === null || !Number.isSafeInteger(row.recorded_at) || row.recorded_at < 0) throw new CorruptStateError();
+  if (row.recorded_at > 0 && row.recorded_at <= cutoff()) throw new LogError('receipt_expired');
   if (row.outcome === 'unapplied' && row.command === null && row.base_version === null) {
     return { outcome: 'unapplied' };
   }
