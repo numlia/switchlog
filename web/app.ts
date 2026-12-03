@@ -1,5 +1,5 @@
 import { recordLabel, tagsOf, visibleTags } from '../time-tracking/domain/content.ts';
-import { DAY, workday, workdayStart, clockLabel, summarize, totalLabel, groupLabel, tagGroupKey } from '../time-tracking/domain/day.ts';
+import { DAY, FIRST_WORKDAY, workday, workdayStart, clockLabel, summarize, totalLabel, groupLabel, tagGroupKey } from '../time-tracking/domain/day.ts';
 import type { Action, Interval, State } from '../time-tracking/domain/tracking.ts';
 import { createSession } from './session.ts';
 import type { SessionSnapshot } from './session.ts';
@@ -9,7 +9,7 @@ type PickerMode = keyof typeof modes;
 type Summary = ReturnType<typeof summarize>;
 type LiveRow = Interval | undefined | null;
 type InputDraft = ReturnType<typeof beginInput>;
-type PendingInput = { account: string | null; opId: string; opened: InputDraft | null; value: string };
+type PendingInput = { account: string | null; opId: string; version: number; edited: boolean };
 type PendingSuggestion = {
   opId: string; account: string; version: number; opened: InputDraft | null; restoreFocus: () => void;
 };
@@ -19,6 +19,7 @@ const REFRESH_MS = 15 * SECOND;
 const HISTORY_ORDER_KEY = 'switchlog:history-order:';
 const OLDEST_FIRST = 'asc';
 const NEWEST_FIRST = 'desc';
+const PRESET_SENT = '保存を送信しました。画面を閉じても保存は続きます。';
 const dateHeading = new Intl.DateTimeFormat('ja-JP', {
   year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Tokyo',
 });
@@ -74,7 +75,7 @@ function forgetSuggestion(source: 'recent' | 'tags', value: string, account: str
 }
 
 function settleSuggestion(next: SessionSnapshot) {
-  if (!pendingSuggestion || !next.ready || !next.view) return;
+  if (!pendingSuggestion || !next.healthy || !next.view || (!next.ready && next.lastOpId !== pendingSuggestion.opId)) return;
   const { opId, account, version, opened, restoreFocus } = pendingSuggestion;
   pendingSuggestion = null;
   const state = next.view.state;
@@ -255,6 +256,8 @@ function draw() {
   $('#day-heading').textContent = dateHeading.format(workdayStart(day));
   $<HTMLInputElement>('#day').value = day;
   $<HTMLInputElement>('#day').max = today;
+  $<HTMLInputElement>('#day').min = FIRST_WORKDAY;
+  $<HTMLButtonElement>('#prev').disabled = day <= FIRST_WORKDAY;
   $<HTMLButtonElement>('#next').disabled = day >= today;
   $('#today').hidden = day === today;
   // 終了済みの日には同じ行を毎秒描き直さず、フォーカスと選択を維持する。
@@ -273,7 +276,7 @@ function chooseDay(day: string) {
   const at = session.now();
   if (at === null) return;
   const today = workday(at);
-  selected = day >= today ? null : day;
+  selected = day >= today ? null : day < FIRST_WORKDAY ? FIRST_WORKDAY : day;
   paneReader.scrollTop = 0;
   otherPaneScroll = 0;
   draw();
@@ -342,12 +345,13 @@ const session = createSession(next => {
   $('#message').textContent = next.message;
   $('#retry').hidden = next.healthy && !next.pending;
   $('#retry').textContent = next.pending ? '再照合' : '再取得';
-  if (presetDialog.open) $('.dialog-status', presetDialog).textContent = next.message;
-  if (presetOpId && next.ready) {
+  if (presetOpId && next.healthy && (next.ready || next.lastOpId === presetOpId)) {
     if (next.lastOpId === presetOpId && presetDialog.open) presetDialog.close();
     presetText.disabled = false;
     presetOpId = null;
   }
+  if (presetDialog.open) $('.dialog-status', presetDialog).textContent = next.message || (presetOpId ? PRESET_SENT : '');
+  $<HTMLButtonElement>('#presets-cancel').textContent = presetOpId ? '閉じる' : 'キャンセル';
   picker.render();
   draw();
   editor.update(next);
@@ -372,16 +376,20 @@ function beginInput(state: State) {
 }
 
 content.addEventListener('input', () => {
-  pendingInput = null;
+  if (pendingInput) pendingInput = { ...pendingInput, edited: true };
   inputDraft = content.value && snapshot.view ? inputDraft ?? beginInput(snapshot.view.state) : null;
   draw();
 });
 
 function settleInput(next: SessionSnapshot) {
-  if (!next.ready || !pendingInput) return;
-  const { account, opId, opened, value } = pendingInput;
+  if (!pendingInput || !next.healthy || !next.view || (!next.ready && next.lastOpId !== pendingInput.opId)) return;
+  const { account, opId, version, edited } = pendingInput;
   pendingInput = null;
-  if (next.account !== account || next.lastOpId !== opId || inputDraft !== opened || content.value !== value) return;
+  if (next.account !== account || next.lastOpId !== opId) return;
+  if (edited) {
+    if (inputDraft && next.view.state.version === version + 1) inputDraft = beginInput(next.view.state);
+    return;
+  }
   content.value = '';
   inputDraft = null;
   picker.close();
@@ -395,7 +403,7 @@ function commitContent(event: MouseEvent) {
   const value = content.value;
   const account = snapshot.account;
   session.submit({ ...action, content: value }, version, opId => {
-    pendingInput = { account, opId, opened, value };
+    pendingInput = { account, opId, version, edited: false };
   });
 }
 $('#start').addEventListener('click', commitContent);
@@ -410,6 +418,8 @@ $('#presets-save').onclick = () => {
   session.submit(action, presetVersion, id => {
     presetOpId = id;
     presetText.disabled = true;
+    $<HTMLButtonElement>('#presets-cancel').textContent = '閉じる';
+    $('.dialog-status', presetDialog).textContent = PRESET_SENT;
   });
 };
 $('#retry').onclick = () => session.retry();
@@ -423,7 +433,7 @@ $('#today').onclick = () => {
   const at = session.now();
   if (at !== null) chooseDay(workday(at));
 };
-$<HTMLInputElement>('#day').onchange = event => { if (event.target instanceof HTMLInputElement && event.target.value) chooseDay(event.target.value); };
+$<HTMLInputElement>('#day').onchange = event => { if (event.target instanceof HTMLInputElement && event.target.value && event.target.validity.valid) chooseDay(event.target.value); };
 function setPane(destination: 'history' | 'summary') {
   main.dataset.pane = destination;
   const summary = destination === 'summary';

@@ -1,6 +1,7 @@
 import { assertState, CorruptStateError } from '../time-tracking/domain/tracking.ts';
 import type { Action } from '../time-tracking/domain/tracking.ts';
 import type { Command, View } from '../time-tracking/usecases/log.ts';
+import { LAST_TIME, validTime } from '../time-tracking/domain/day.ts';
 
 export interface SessionSnapshot {
   account: string | null;
@@ -31,6 +32,8 @@ const VALID_ACCOUNT = /^[0-9a-f]{64}$/u;
 const UNKNOWN = '送信結果を確認できません。照合が済むまで変更を保留します。';
 const READ_ERROR = '記録を取得できません。接続を確認して再取得してください。';
 const DEVICE_ERROR = 'この端末に操作IDを保存できません。入力は保持しています。';
+const CLEANUP_ERROR = 'この端末から確認済みの操作IDを消去できません。再照合してください。';
+const NOT_SENT = '別の操作を確認したため、今回の変更は送信していません。';
 const EXPIRED = '照合期限を過ぎたため、前回の操作結果は不明です。最新の履歴を確認してください。';
 const INPUT_TOO_LARGE = '入力が上限を超えています。作業内容は1,024文字、プリセットは64行までです。長い場合は全体を短くしてください。';
 
@@ -51,7 +54,13 @@ function requiresIdentityCheck(responseOrError: unknown) {
 }
 
 async function accountResponse(path: string, options: RequestInit = {}) {
-  const response = await fetch(path, { ...options, cache: 'no-store' });
+  let response: Response;
+  try {
+    response = await fetch(path, { ...options, cache: 'no-store' });
+  } catch (error) {
+    if (path === '/api/state') throw new IdentityUnavailable();
+    throw error;
+  }
   if (requiresIdentityCheck(response)) throw new ApiError(response.status, 'account_changed');
   if (!VALID_ACCOUNT.test(response.headers.get(ACCOUNT) ?? '')) {
     if (response.status >= SERVER_ERROR) throw new IdentityUnavailable();
@@ -99,15 +108,25 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
   let ownUnresolvedKey: string | null = null;
 
   const ready = () => healthy && !busy && !pending && !!view;
-  const now = () => view ? view.serverNow + Math.floor(performance.now() - anchor) : null;
+  const now = () => view ? Math.min(LAST_TIME, view.serverNow + Math.floor(performance.now() - anchor)) : null;
   const publish = () => notify({ account, view, ready: ready(), busy, pending, healthy, identityPending, lastOpId,
-    message: identityPending ? READ_ERROR : message });
+    message: message || (identityPending ? READ_ERROR : '') });
 
   function pendingKeys() {
     const prefix = KEY_PREFIX + account + ':';
     const keys = Object.keys(localStorage).filter(key => key.startsWith(prefix) && key !== ownUnresolvedKey);
     // 別タブが共有キーを消した場合も、この画面の下書きには本人の操作控えで成否を確かめる。
     return ownUnresolvedKey ? [...keys, ownUnresolvedKey] : keys;
+  }
+
+  function clearKey(key: string) {
+    try {
+      localStorage.removeItem(key);
+      if (ownUnresolvedKey === key) ownUnresolvedKey = null;
+    } catch {
+      pending = true;
+      message += ' ' + CLEANUP_ERROR;
+    }
   }
 
   function switchAccount(identity: string | null) {
@@ -127,7 +146,7 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
     if (!isRecord(data)) throw new CorruptStateError();
     const { state, serverNow, receiptCursor = 0 } = data;
     assertState(state);
-    if (typeof serverNow !== 'number' || !Number.isSafeInteger(serverNow)
+    if (!validTime(serverNow)
         || typeof receiptCursor !== 'number' || !Number.isSafeInteger(receiptCursor) || receiptCursor < 0) {
       throw new CorruptStateError();
     }
@@ -209,11 +228,10 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
       const outcome = isRecord(result) ? result.outcome : undefined;
       if (outcome !== 'applied' && outcome !== 'unapplied' && outcome !== 'expired') throw new Error('invalid_outcome');
       if (!await read() || epoch !== generation) return;
-      localStorage.removeItem(key);
-      if (ownUnresolvedKey === key) ownUnresolvedKey = null;
       if (outcome === 'applied') lastOpId = keyId(key);
       message = outcome === 'expired' ? EXPIRED
         : outcome === 'applied' ? '前回の操作は反映済みです。' : '前回の操作は未反映です。';
+      clearKey(key);
       return outcome;
     });
   }
@@ -266,11 +284,14 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
       } catch (error) {
         if (epoch !== generation) return false;
         if (error instanceof ApiError && [400, 409, 413, 422].includes(error.status)) {
-          localStorage.removeItem(key);
-          if (error.status === 409 && !await read()) return false;
+          if (error.status === 409 && !await read()) {
+            if (epoch === generation) clearKey(key);
+            return false;
+          }
           if (epoch === generation) message = error.code === 'input_too_large' ? INPUT_TOO_LARGE : error.status === 409
             ? '別の操作が先に確定しました。今回の変更は未反映です。'
             : '変更を保存できません。入力内容を確認してください。';
+          if (epoch === generation) clearKey(key);
         } else {
           ownUnresolvedKey = key;
           pending = true;
@@ -280,9 +301,10 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
         }
         return false;
       }
-      localStorage.removeItem(key);
       lastOpId = keyId(key);
-      message = '';
+      message = '保存しました。';
+      clearKey(key);
+      if (!pending) message = '';
       return true;
     });
   }
@@ -308,6 +330,12 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
     }
     if (epoch === generation && pending && healthy) {
       await recover();
+      if (epoch === generation && opId === undefined) {
+        if (healthy && !pending) await read();
+        if (epoch !== generation) return false;
+        message = healthy && !pending ? NOT_SENT : NOT_SENT + message;
+        publish();
+      }
       return epoch === generation && lastOpId === opId;
     }
     return false;

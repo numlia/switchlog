@@ -50,6 +50,10 @@ for (const [status, error] of [[403, 'owner_verification_required'], [503, 'owne
     await action(page, { kind: 'add', content: '本人の作業', start: morning - minute, end: morning }, 'private');
     await refresh(page);
     await expect(record(page, 'private')).toBeVisible();
+    await page.route('**/api/state', route => route.fulfill({ status: 503 }));
+    await refresh(page);
+    await expect(page.locator('#message')).toContainText('再取得');
+    await page.unroute('**/api/state');
     await page.route('**/api/state', async route => {
       const response = await route.fetch();
       await route.fulfill({ response, status, json: { success: false, data: null, error } });
@@ -151,7 +155,11 @@ test('プリセットの複数行を保存・取消し、別端末との競合�
   });
   await page.locator('#presets-save').click();
   await reached.promise;
-  try { await expect(input).toBeDisabled(); }
+  try {
+    await expect(input).toBeDisabled();
+    await expect(page.locator('#presets-cancel')).toHaveText('閉じる');
+    await expect(page.locator('#presets-dialog .dialog-status')).toContainText('閉じても保存は続きます');
+  }
   finally { release.resolve(); }
   await expect(page.locator('#presets-dialog')).toBeHidden();
   await page.unroute('**/api/operations');
@@ -174,4 +182,59 @@ test('プリセットの複数行を保存・取消し、別端末との競合�
     await expect(input).toHaveValue('後着の下書き');
     expect(await state(peer)).toMatchObject({ version: 2, presets: ['別端末の確定値'] });
   } finally { await other.close(); }
+});
+
+/** @see ../docs/testing/perspectives/web/session-test.md */
+// Case: TC-003
+test('別タブの保存待ちに試みた変更が未送信なら明示して下書きを保つ', async ({ page, context }) => {
+  await open(page, 'shared-pending');
+  const peer = await context.newPage();
+  await open(peer, 'shared-pending');
+  await peer.locator('#content').fill('こちらの下書き');
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route('**/api/operations', async route => {
+    reached.resolve();
+    await release.promise;
+    await route.continue();
+  });
+  let peerWrites = 0;
+  peer.on('request', request => { if (request.url().endsWith('/api/operations')) peerWrites++; });
+  try {
+    await page.locator('#start').click();
+    await reached.promise;
+    await peer.locator('#start').click();
+    await expect.poll(() => peer.evaluate(async () => (await navigator.locks.query()).pending?.length)).toBe(1);
+  } finally { release.resolve(); }
+  await expect(peer.locator('#message')).toContainText('今回の変更は送信していません');
+  await expect(peer.locator('#phase')).toHaveText('計測中');
+  await expect(peer.locator('#content')).toHaveValue('こちらの下書き');
+  expect(peerWrites).toBe(0);
+});
+
+/** @see ../docs/testing/perspectives/web/session-test.md */
+// Case: TC-002
+test('保存成功後のキー消去に失敗しても確定を示し、再照合で消去する', async ({ page }) => {
+  await open(page, 'cleanup-after-write');
+  await page.evaluate(() => {
+    const remove = Storage.prototype.removeItem;
+    Storage.prototype.removeItem = function (key: string) {
+      if (key.startsWith('switchlog:pending:')) {
+        Storage.prototype.removeItem = remove;
+        throw new DOMException('消去不能', 'SecurityError');
+      }
+      remove.call(this, key);
+    };
+  });
+  let writes = 0;
+  page.on('request', request => { if (request.url().endsWith('/api/operations')) writes++; });
+  await page.locator('#content').fill('確定する作業');
+  await submit(page, page.locator('#start'));
+  await expect(page.locator('#message')).toContainText('保存しました');
+  await expect(page.locator('#content')).toHaveValue('');
+  await expect(page.locator('#retry')).toHaveText('再照合');
+  await page.locator('#retry').click();
+  await expect(page.locator('#interrupt')).toBeEnabled();
+  expect(await pendingKeys(page)).toEqual([]);
+  expect(writes).toBe(1);
 });

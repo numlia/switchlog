@@ -66,7 +66,13 @@ function createEdge(name: keyof typeof EDGES, changed: () => void) {
         (date.value ? time : date).focus();
         return;
       }
-      show(stepTime(at, direction));
+      try {
+        show(stepTime(at, direction));
+      } catch (error) {
+        if (!(error instanceof BusinessError)) throw error;
+        $('#edit-notice').textContent = error.message;
+        return;
+      }
       onChange();
     };
   }
@@ -198,7 +204,7 @@ export function createEditor({ session, attachPicker, snapshot }: EditorOptions)
   function update(next: SessionSnapshot, showMessage = true) {
     if (!draft) return;
     if (next.account !== draft.account) { clear(); return; }
-    if (pendingSave && next.ready) {
+    if (pendingSave && next.healthy && (next.ready || next.lastOpId === pendingSave.opId)) {
       if (next.lastOpId === pendingSave.opId) { finish(pendingSave.focusId); return; }
       pendingSave = null;
     }

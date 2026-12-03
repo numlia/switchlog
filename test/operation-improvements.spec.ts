@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type { Page, Locator, Request } from '@playwright/test';
 import type { Command } from '../time-tracking/usecases/log.ts';
 import { test, expect } from '@playwright/test';
-import { at, morning, headers, open, state, action, refresh, record, save, submit, timerClick, pendingKeys } from './browser-helpers.ts';
+import { at, morning, minute, headers, open, state, action, refresh, record, save, submit, timerClick, pendingKeys } from './browser-helpers.ts';
 
 const today = (time: string) => at('02', time);
 const clock = (page: Page, owner: string, time: number) => page.context().setExtraHTTPHeaders(headers(owner, time));
@@ -166,7 +166,14 @@ for (const replacement of ['送信中の下書き', '初稿']) {
     } finally { release.resolve(); }
     await expect(page.locator('#active-content')).toHaveText('初稿');
     await expect(content).toHaveValue(replacement);
-    expect((await state(page)).version).toBe(2);
+    await page.unroute(operation);
+    if (replacement === '初稿') await content.fill('次の作業');
+    const nextContent = await content.inputValue();
+    await clock(page, replacement === '初稿' ? 'naming-reopened' : 'naming-edited', morning + minute);
+    const next = await submit(page, button(page, '切り替え'));
+    expect(next.baseVersion).toBe(2);
+    expect(next.action).toEqual({ kind: 'switch', content: nextContent });
+    expect((await state(page)).rows.at(-1)?.content).toBe(nextContent);
   });
 }
 
@@ -311,12 +318,12 @@ async function beginDrafts(page: Page, owner: string) {
 
 /** @see ../docs/testing/perspectives/web/session-test.md */
 // Case: TC-002
-for (const changed of [false, true]) {
-  test('本人照会の503後に' + (changed ? '別人の画面へ切り替える' : '同じ本人の下書きを復帰する'), async ({ page }) => {
-    await beginDrafts(page, changed ? 'outage-switch' : 'outage-same');
-    await page.route('**/api/state', route => route.fulfill({ status: 503,
+for (const [changed, offline] of [[false, false], [true, false], [false, true], [true, true]]) {
+  test('本人照会の' + (offline ? '通信断' : '503') + '後に' + (changed ? '別人の画面へ切り替える' : '同じ本人の下書きを復帰する'), async ({ page }) => {
+    await beginDrafts(page, 'outage-' + changed + '-' + offline);
+    await page.route('**/api/state', route => offline ? route.abort() : route.fulfill({ status: 503,
       json: { success: false, data: null, error: 'storage_unavailable' } }));
-    await refresh(page);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(page.locator('#message')).toContainText('再取得');
     await expect(page.locator('#content')).toBeHidden();
     await expect(page.locator('#editor-dialog')).toBeHidden();
