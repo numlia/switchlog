@@ -7,8 +7,8 @@ const warning = '配色をこのブラウザーに保存できませんでした
 const themeNames = { light: 'ライト', dark: 'ダーク' };
 type Theme = keyof typeof themeNames;
 const surfaces = {
-  light: { page: 'rgb(243, 244, 239)', input: 'rgb(255, 255, 255)' },
-  dark: { page: 'rgb(16, 35, 44)', input: 'rgb(25, 53, 64)' },
+  light: { page: 'rgb(243, 244, 239)', input: 'rgb(255, 255, 255)', timerText: 'rgb(255, 255, 255)' },
+  dark: { page: 'rgb(23, 30, 40)', input: 'rgb(34, 42, 50)', timerText: 'rgb(164, 176, 184)' },
 };
 const gear = (page: Page) => page.getByRole('button', { name: '設定', exact: true });
 const settings = (page: Page) => page.getByRole('dialog', { name: '設定' });
@@ -71,6 +71,7 @@ async function expectColors(page: Page, theme: Theme, dialog?: Locator) {
   await expect(root).toHaveAttribute('data-theme', theme);
   await expect(root).toHaveCSS('background-color', surfaces[theme].page);
   await expect(page.locator('#content')).toHaveCSS('background-color', surfaces[theme].input);
+  await expect(page.locator('#elapsed')).toHaveCSS('color', surfaces[theme].timerText);
   for (const el of [root, page.locator('#content')]) await expect(el).toHaveCSS('color-scheme', theme);
   if (dialog) await expect(dialog).toHaveCSS('background-color', surfaces[theme].input);
 }
