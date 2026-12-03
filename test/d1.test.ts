@@ -61,6 +61,14 @@ test('rollback TC-002 同版競合とバッチ途中の失敗', async () => {
 /** @see ../docs/testing/perspectives/time-tracking/infrastructure/d1-test.md */
 // Case: TC-003
 test('replay TC-003 照合先着と確定先着', async () => {
+  const interleaved = makeLog({ ...store, async commit(...args) {
+    assert.equal(await log.resolve(args[0], 'other'), 'unapplied');
+    return store.commit(...args);
+  } }, () => now);
+  const saved = await interleaved.execute('cursor-race', start);
+  assert.equal(saved.state.version, 1);
+  assert.equal(saved.receiptCursor, 2);
+  assert.equal((await log.read('cursor-race')).receiptCursor, saved.receiptCursor);
   assert.equal(await log.resolve('late', start.opId), 'unapplied');
   await assert.rejects(log.execute('late', start), { code: 'operation_unapplied' });
   assert.equal(await log.resolve('late', start.opId), 'unapplied');
@@ -487,7 +495,8 @@ test('本人不一致と未知の操作を拒否し、両者の区間・版・�
 test('成功控えに保存された旧形式のJSONが壊れていれば再送と照合を拒む', async () => {
   const owner = 'broken-receipt';
   await log.execute(owner, completed);
-  for (const command of [null, {}, { ...completed, action: null }]) {
+  for (const command of [null, {}, { ...completed, action: null }, { ...completed, action: { kind: 'add' } },
+    { ...completed, action: { ...completed.action, start: '10' } }, { ...completed, action: { kind: 'unknown' } }]) {
     await env.db.prepare('UPDATE operations SET command = ? WHERE owner = ? AND op_id = ?')
       .bind(JSON.stringify(command), owner, completed.opId).run();
     const before = await persisted(owner);
@@ -495,4 +504,16 @@ test('成功控えに保存された旧形式のJSONが壊れていれば再送�
     await assert.rejects(log.resolve(owner, completed.opId), { code: 'corrupt_state' });
     assert.deepEqual(await persisted(owner), before);
   }
+});
+
+/** @see ../docs/testing/perspectives/time-tracking/infrastructure/d1-test.md */
+// Case: TC-004
+test('前後に空白のある保存済み区間IDは復元と更新を止める', async () => {
+  const owner = 'broken-interval-id';
+  await log.execute(owner, completed);
+  await env.db.prepare('UPDATE intervals SET id = ? WHERE owner = ?').bind(' same ', owner).run();
+  await assert.rejects(log.read(owner), { code: 'corrupt_state' });
+  await assert.rejects(log.execute(owner, { ...start, baseVersion: 1 }), { code: 'corrupt_state' });
+  assert.equal(await store.receipt(owner, start.opId), null);
+  assert.equal(await env.db.prepare('SELECT version FROM tracking_state WHERE owner = ?').bind(owner).first('version'), 1);
 });

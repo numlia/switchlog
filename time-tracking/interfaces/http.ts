@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { Context, Handler, MiddlewareHandler } from 'hono';
 import { z } from 'zod';
+import { commandSchema, identifier } from '../contracts/command.ts';
 import { BusinessError, CorruptStateError } from '../domain/tracking.ts';
 import { LogError, StorageError } from '../usecases/log.ts';
 import type { makeLog, Outcome, View } from '../usecases/log.ts';
@@ -26,21 +27,9 @@ const MAX_CONTENT_LENGTH = 1024;
 const MAX_PRESET_LINES = 64;
 const MAX_BODY_BYTES = 64 * 1024;
 const BODY_TOO_LARGE = Symbol('body_too_large');
-const identifier = z.string().min(1).refine(value => value === value.trim());
 const operationId = identifier.max(MAX_ID_LENGTH);
 const content = z.string().max(MAX_CONTENT_LENGTH);
-const time = z.int();
-const action = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal(['start', 'switch']), content }),
-  z.strictObject({ kind: z.literal(['interrupt', 'return', 'stop']) }),
-  z.strictObject({ kind: z.literal('presets'), lines: z.array(content).max(MAX_PRESET_LINES) }),
-  z.strictObject({ kind: z.literal('edit'), id: identifier, content, start: time.optional(),
-    end: time.optional(), link: z.boolean() }),
-  z.strictObject({ kind: z.literal('add'), content, start: time, end: time }),
-  z.strictObject({ kind: z.literal('deleteRecord'), id: identifier }),
-  z.strictObject({ kind: z.literal('forgetSuggestion'), source: z.enum(['recent', 'tags']), value: z.string() }),
-]);
-const command = z.strictObject({ opId: operationId, baseVersion: z.int().nonnegative(), action });
+const command = commandSchema(operationId, content, z.array(content).max(MAX_PRESET_LINES));
 const resolution = z.strictObject({ opId: operationId });
 const LOG_STATUS = new Map([
   ['owner_binding_conflict', 503], ['owner_verification_required', 403],

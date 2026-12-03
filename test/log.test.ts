@@ -22,6 +22,7 @@ function memory(): Store {
       if (receipts.has(cmd.opId) || cmd.baseVersion !== state.version) throw new WriteConflictError();
       receipts.set(cmd.opId, { outcome: 'applied', baseVersion: cmd.baseVersion, digest });
       state = next;
+      return receipts.size;
     },
     settle: async (_, id) => {
       const receipt = receipts.get(id) ?? { outcome: 'unapplied' };

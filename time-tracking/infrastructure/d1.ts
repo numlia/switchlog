@@ -1,10 +1,13 @@
 import { z } from 'zod';
+import { commandSchema, identifier } from '../contracts/command.ts';
 import type { Interval, State } from '../domain/tracking.ts';
 import type { Command, Receipt, Store } from '../usecases/log.ts';
 import { assertState, CorruptStateError, emptyState } from '../domain/tracking.ts';
 import { commandDigest, LogError, StorageError, WriteConflictError } from '../usecases/log.ts';
 
 const MAX_RECEIPTS = 1024;
+const legacyCommand = commandSchema(identifier, z.string(), z.array(z.string()));
+const RECEIPT_CURSOR = 'COALESCE((SELECT retired FROM receipt_archive WHERE owner = ?1), 0) + count(*)';
 const HAS_OWNER_DATA = `EXISTS (SELECT 1 FROM tracking_state WHERE owner = ?2)
   OR EXISTS (SELECT 1 FROM operations WHERE owner = ?2)
   OR EXISTS (SELECT 1 FROM receipt_archive WHERE owner = ?2)
@@ -72,10 +75,6 @@ function retire(db: D1DatabaseSession, owner: string) {
   ];
 }
 
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
 async function receiptOf(row: ReceiptRow | undefined, opId: string): Promise<Receipt | null> {
   if (!row) throw new CorruptStateError();
   if (row.outcome === null) {
@@ -94,11 +93,11 @@ async function receiptOf(row: ReceiptRow | undefined, opId: string): Promise<Rec
     return { outcome: 'applied', baseVersion: row.base_version, digest: command };
   }
   // 移行前の控えも、同じ規則で再送と照合する。
-  if (!record(command) || command.opId !== opId || command.baseVersion !== row.base_version
-      || !record(command.action) || typeof command.action.kind !== 'string') {
+  const parsed = legacyCommand.safeParse(command);
+  if (!parsed.success || parsed.data.opId !== opId || parsed.data.baseVersion !== row.base_version) {
     throw new CorruptStateError();
   }
-  return { outcome: 'applied', baseVersion: row.base_version, digest: await commandDigest({ opId, baseVersion: row.base_version, action: command.action }) };
+  return { outcome: 'applied', baseVersion: row.base_version, digest: await commandDigest(parsed.data) };
 }
 
 function fromDatabase(meta: Record<string, unknown> | undefined, rows: Record<string, unknown>[], versions: z.infer<typeof versionStats>): State {
@@ -212,7 +211,7 @@ export function makeStore(binding: D1Database): Store {
       `SELECT count(base_version) AS count, min(base_version) AS first, max(base_version) AS last,
           count(*) AS retained, min(recorded_at) AS oldest,
           COALESCE((SELECT applied FROM receipt_archive WHERE owner = ?1), 0) AS retired_applied,
-          COALESCE((SELECT retired FROM receipt_archive WHERE owner = ?1), 0) + count(*) AS cursor
+          ${RECEIPT_CURSOR} AS cursor
        FROM operations WHERE owner = ?1`,
     ];
     const [meta, rows, versions] = await batch(db, statements.map(sql => db.prepare(sql).bind(owner)));
@@ -259,7 +258,7 @@ export function makeStore(binding: D1Database): Store {
 
   async function commit(owner: string, command: Command, next: State, registerOwner = false) {
     const db = primary();
-    await batch(db, [
+    const results = await batch(db, [
       ...(registerOwner ? [registerNewOwner(db, owner)] : []),
       db.prepare(`INSERT INTO operations (owner, op_id, outcome, base_version, command, recorded_at, issued_cursor)
         VALUES (?1, ?2, 'applied', ?4, ?5, unixepoch(), ${VALIDATED_CURSOR})`).bind(owner, command.opId,
@@ -269,7 +268,11 @@ export function makeStore(binding: D1Database): Store {
         JSON.stringify(next.recent), JSON.stringify(next.hiddenTags), next.resume === null ? null : JSON.stringify(next.resume),
         next.carry, next.lastBoundary),
       ...retire(db, owner),
+      db.prepare(`SELECT ${RECEIPT_CURSOR} AS cursor FROM operations WHERE owner = ?1`).bind(owner),
     ], { owner, opId: command.opId, committing: true });
+    const cursor = results.at(-1)?.results[0]?.cursor;
+    if (typeof cursor !== 'number' || !Number.isSafeInteger(cursor) || cursor < 1) throw new CorruptStateError();
+    return cursor;
   }
   return { ownerStatus, linkLegacyOwner, load, receipt, settle, commit };
 }

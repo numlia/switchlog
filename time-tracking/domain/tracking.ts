@@ -55,11 +55,12 @@ const record = (value: unknown): value is Record<string, unknown> => typeof valu
 const integer = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value);
 const validCount = (value: unknown): value is number => integer(value) && value >= 0;
 const validText = (value: unknown): value is string => typeof value === 'string' && value === value.trim();
+export const validIdentifier = (value: unknown): value is string => validText(value) && value.length > 0;
 const validList = (list: unknown): list is string[] => Array.isArray(list) && list.every(value => validText(value) && value.length > 0)
   && new Set(list).size === list.length;
 
 function validRow(row: unknown): row is Interval {
-  return record(row) && typeof row.id === 'string' && Boolean(row.id.trim())
+  return record(row) && validIdentifier(row.id)
     && (row.kind === 'task' || row.kind === 'interrupt') && validText(row.content)
     && integer(row.start) && (row.end === null || (integer(row.end) && row.end > row.start));
 }
@@ -93,7 +94,7 @@ export function assertState(state: unknown): asserts state is State {
 }
 
 export function assertNewIntervalId(rows: Interval[], id: string) {
-  if (typeof id !== 'string' || !id.trim() || rows.some(row => row.id === id)) {
+  if (!validIdentifier(id) || rows.some(row => row.id === id)) {
     throw new BusinessError('区間の識別子が無効です。');
   }
 }

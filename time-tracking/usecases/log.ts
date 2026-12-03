@@ -14,7 +14,7 @@ export interface Store {
   load(owner: string): Promise<Snapshot>;
   receipt(owner: string, opId: string): Promise<Receipt | null>;
   settle(owner: string, opId: string, registerOwner?: boolean): Promise<Outcome>;
-  commit(owner: string, command: Command, next: State, registerOwner?: boolean): Promise<void>;
+  commit(owner: string, command: Command, next: State, registerOwner?: boolean): Promise<number>;
 }
 
 export class LogError extends Error {
@@ -37,9 +37,9 @@ export class StorageError extends Error {
   }
 }
 
-export async function commandDigest({ opId, baseVersion, action }: Pick<Command, 'opId' | 'baseVersion'> & { action: Record<string, unknown> }) {
+export async function commandDigest({ opId, baseVersion, action }: Command) {
   // 項目の順番だけが異なる再送は同一とし、プリセットの並び順は区別する。
-  const fields = Object.keys(action).sort().map(key => [key, action[key]]);
+  const fields = Object.entries(action).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   const bytes = new TextEncoder().encode(JSON.stringify([opId, baseVersion, fields]));
   const hash = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -106,7 +106,7 @@ export function makeLog(store: Store, clock: () => number) {
   async function execute(owner: string, command: Command, registerOwner = false): Promise<View> {
     const receipt = await store.receipt(owner, command.opId);
     if (receipt !== null) return replay(owner, command, receipt);
-    const { state, receiptCursor } = await load(owner);
+    const { state } = await load(owner);
     if (command.baseVersion < state.version) return afterConflict(owner, command, state.version);
     if (command.baseVersion > state.version) throw new LogError('invalid_version');
 
@@ -115,12 +115,12 @@ export function makeLog(store: Store, clock: () => number) {
     const next = { ...draft, version: state.version + 1 };
     assertState(next);
     try {
-      await store.commit(owner, command, next, registerOwner);
+      const receiptCursor = await store.commit(owner, command, next, registerOwner);
+      return { state: next, receiptCursor, serverNow: at };
     } catch (error) {
       if (!(error instanceof WriteConflictError)) throw error;
       return afterConflict(owner, command);
     }
-    return { state: next, receiptCursor: receiptCursor + 1, serverNow: at };
   }
 
   async function resolve(owner: string, opId: string, registerOwner = false): Promise<Outcome> {
