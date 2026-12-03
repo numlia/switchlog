@@ -36,6 +36,10 @@ const historyOrder = $<HTMLSelectElement>('#history-order');
 const historyOrderNotice = $('#history-order-notice');
 const presetDialog = $<HTMLDialogElement>('#presets-dialog');
 const presetText = $<HTMLTextAreaElement>('#presets-text');
+const settingsDialog = $<HTMLDialogElement>('#settings-dialog');
+const settingsButton = $('#settings-open');
+const themeNotice = $('.dialog-status', settingsDialog);
+const editingDialogs = '#editor-dialog[open], #presets-dialog[open]';
 let snapshot: SessionSnapshot = { busy: false, pending: false, lastOpId: null, view: null, account: null, ready: false, healthy: false, identityPending: false, message: '読み込み中…' };
 let selected: string | null = null;
 let inputDraft: InputDraft | null = null;
@@ -305,6 +309,46 @@ historyOrder.onchange = () => {
   draw();
 };
 
+settingsButton.onclick = () => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const selected = $<HTMLInputElement>(dark ? '[value="dark"]' : '[value="light"]', settingsDialog);
+  selected.checked = true;
+  settingsDialog.showModal();
+  selected.focus();
+};
+
+settingsDialog.onchange = event => {
+  const option = event.target;
+  if (!(option instanceof HTMLInputElement) || (option.value !== 'light' && option.value !== 'dark')) return;
+  const root = document.documentElement;
+  root.dataset.theme = option.value;
+  try {
+    const key = root.dataset.themeKey;
+    if (!key) throw new Error('配色の保存キーがありません。');
+    localStorage.setItem(key, option.value);
+    themeNotice.textContent = '';
+  } catch {
+    themeNotice.textContent = '配色をこのブラウザーに保存できませんでした。';
+  }
+};
+
+function restoreEditingDialogs() {
+  if (settingsDialog.open || snapshot.identityPending) return;
+  for (const dialog of suspendedDialogs) {
+    // 設定中に同じ本人の保存が確定した場合、その編集は再表示しない。
+    const hasDraft = dialog === presetDialog ? presetVersion !== null : editor.hasDraft;
+    if (hasDraft) dialog.showModal();
+  }
+  suspendedDialogs = [];
+}
+
+$('#settings-close').onclick = () => settingsDialog.close();
+settingsDialog.onclose = () => {
+  if (settingsDialog.open) return;
+  settingsButton.focus();
+  restoreEditingDialogs();
+};
+
 function resetDrafts() {
   setPane('history');
   paneReader.scrollTop = 0;
@@ -317,7 +361,7 @@ function resetDrafts() {
   presetOpId = null;
   presetText.value = '';
   suspendedDialogs = [];
-  for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) dialog.close();
+  for (const dialog of main.querySelectorAll<HTMLDialogElement>(editingDialogs)) dialog.close();
   selected = null;
   previousDayKey = null;
   $('#timeline').replaceChildren();
@@ -334,12 +378,11 @@ const session = createSession(next => {
     restoreHistoryOrder(next.account);
   }
   main.toggleAttribute('data-identity-pending', next.identityPending);
-  if (next.identityPending && !wasSuspended) {
-    suspendedDialogs = Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[open]'));
+  if (next.identityPending && !wasSuspended && !suspendedDialogs.length) {
+    suspendedDialogs = Array.from(main.querySelectorAll<HTMLDialogElement>(editingDialogs));
     for (const dialog of suspendedDialogs.toReversed()) dialog.close();
   } else if (wasSuspended && !next.identityPending) {
-    for (const dialog of suspendedDialogs) dialog.showModal();
-    suspendedDialogs = [];
+    restoreEditingDialogs();
   }
   settleInput(next);
   settleDraftChange(next);
@@ -348,7 +391,10 @@ const session = createSession(next => {
   $('#retry').hidden = next.healthy && !next.pending;
   $('#retry').textContent = next.pending ? '再照合' : '再取得';
   if (presetOpId && next.healthy && (next.ready || next.lastOpId === presetOpId)) {
-    if (next.lastOpId === presetOpId && presetDialog.open) presetDialog.close();
+    if (next.lastOpId === presetOpId) {
+      presetVersion = null;
+      if (presetDialog.open) presetDialog.close();
+    }
     presetText.disabled = false;
     presetOpId = null;
   }

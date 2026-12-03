@@ -34,8 +34,13 @@ h1, h2, h3, p { margin: 0; }
 .mast { background: var(--navy); border-bottom: 3px solid var(--gold); }
 .mast-inner, main { width: min(100% - 2rem, 68rem); margin-inline: auto; }
 .mast-inner { display: flex; align-items: center; gap: .65rem; min-height: 3.25rem; color: #fff; }
+.mast-heading, .mast-name { display: flex; align-items: center; gap: inherit; }
+.mast-heading { flex: 1; flex-wrap: wrap; row-gap: 0; }
+.mast-name { min-height: 44px; }
 .mast h1 { font-size: 1.45rem; letter-spacing: -.055em; }
 .mark { display: block; width: 2rem; height: 2rem; }
+#settings-open { flex: none; width: 44px; height: 44px; padding: 0; font: 1.5rem/1 sans-serif; }
+.mast button { color: inherit; background: #ffffff0f; border-color: #ffffff70; }
 main { padding-block: clamp(.75rem, 2vw, 1.5rem) 2rem; }
 .notice { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: 1rem; background: #fff4d6; border: 1px solid #d6c397; border-radius: .55rem; padding: .6rem .85rem; font-size: .88rem; }
 .notice button { flex: none; }
@@ -124,6 +129,11 @@ dialog { max-width: min(32rem,100%); width: 100%; max-height: 90dvh; overflow: a
 dialog::backdrop { background: #142f3e70; }
 dialog h2 { font-size: 1.2rem; margin-bottom: 1rem; }
 .dialog-actions { justify-content: end; margin-top: 1rem; }
+.theme-options { display: flex; gap: .65rem; border: 0; margin: 0; padding: 0; }
+.theme-options legend { padding: 0; margin-bottom: .5rem; font-weight: 700; }
+.theme-options label { display: flex; align-items: center; gap: .4rem; padding: .65rem; margin: 0; border: 1px solid var(--border); border-radius: .5rem; cursor: pointer; }
+.theme-options input { margin: 0; }
+#settings-dialog .dialog-status:not(:empty) { margin-top: .75rem; }
 #edit-delete { margin-inline-end: auto; color: #942f26; }
 #delete-content { overflow-wrap: anywhere; white-space: pre-wrap; font-weight: 650; }
 #delete-days { margin-top: .65rem; }
@@ -145,13 +155,14 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 1rem; }
 @media (width < 700px) {
   body { display: flex; flex-direction: column; min-height: 0; height: 100dvh; }
   .mast { flex: none; }
-  .mast-inner { width: calc(100% - 1.5rem); gap: .45rem; }
-  .mode-switch { margin-left: auto; display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: .4rem .65rem; color: white; background: #ffffff0f; border-color: #ffffff70; font-size: .9rem; white-space: nowrap; }
+  .mast-inner { width: calc(100% - 1.5rem); align-items: flex-start; gap: .45rem; padding-block: .25rem; }
+  .mode-switch { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: .4rem .65rem; font-size: .9rem; white-space: nowrap; }
   .mode-icon { position: relative; width: 1.2rem; height: 1rem; border: 1px solid currentColor; border-radius: .2rem; background: linear-gradient(currentColor, currentColor) 3px 65% / 2px 4px no-repeat, linear-gradient(currentColor, currentColor) 7px 60% / 2px 7px no-repeat, linear-gradient(currentColor, currentColor) 11px 55% / 2px 10px no-repeat; }
   .mode-icon::before { content: ""; position: absolute; inset: -4px 3px 3px -4px; border-top: 1px solid currentColor; border-left: 1px solid currentColor; border-radius: .2rem 0 0; opacity: .6; }
   [data-tab=history] .mode-icon { background: none; }
   [data-tab=history] .mode-icon::after { content: ""; position: absolute; inset: 1px 3px; border: 1px solid currentColor; border-radius: 50%; background: linear-gradient(currentColor, currentColor) 50% 25% / 1px 4px no-repeat; }
-  .mast-inner:has([data-tab=history]:not([hidden])) #live-phase { display: inline-flex; align-items: center; gap: .25rem; font-size: .8rem; white-space: nowrap; }
+  #live-phase { display: inline-flex; align-items: center; gap: .25rem; font-size: .8rem; white-space: nowrap; }
+  .mast-inner:has([data-tab=summary]) #live-phase { visibility: hidden; }
   #live-phase::before { content: ""; width: .4rem; height: .4rem; border-radius: 50%; background: var(--gold); }
   main { flex: 1; display: flex; flex-direction: column; gap: .5rem; width: 100%; min-height: 0; padding: .5rem .75rem; overflow: hidden auto; scrollbar-width: none; }
   .day-controls, .notice, #timer, .summary-metric { flex: none; margin: 0; }
