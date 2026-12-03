@@ -398,7 +398,9 @@ const session = createSession(next => {
     presetText.disabled = false;
     presetOpId = null;
   }
-  if (presetDialog.open) $('.dialog-status', presetDialog).textContent = next.message || (presetOpId ? PRESET_SAVING : '');
+  if (presetDialog.open || suspendedDialogs.includes(presetDialog)) {
+    $('.dialog-status', presetDialog).textContent = next.message || (presetOpId ? PRESET_SAVING : '');
+  }
   $<HTMLButtonElement>('#presets-cancel').textContent = presetOpId ? '閉じる' : 'キャンセル';
   picker.render();
   draw();

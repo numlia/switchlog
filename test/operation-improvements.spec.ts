@@ -719,15 +719,21 @@ for (const changed of [false, true]) {
 }
 
 for (const kind of ['editor', 'presets'] as const) {
-  for (const saving of [false, true]) {
+  for (const outcome of ['draft', 'saved'] as const) {
     /** @see ../docs/testing/perspectives/web/app-test.md */
     // Case: TC-012
     test('theme-identity TC-012 ' + (kind === 'editor' ? '記録' : 'プリセット') + '編集の復旧で' +
-      (saving ? '設定中に完了した保存を再表示しない' : '設定を閉じてから下書きを復帰する'), async ({ page }) => {
-      await theme.suspendedEditor(page, kind, saving);
+      (outcome === 'saved' ? '設定中に完了した保存を再表示しない' : '設定を閉じてから下書きを復帰する'), async ({ page }) => {
+      await theme.suspendedEditor(page, kind, outcome);
     });
   }
 }
+
+/** @see ../docs/testing/perspectives/web/app-test.md */
+// Case: TC-012
+test('theme-identity TC-012 設定中にプリセット保存が競合すると、編集再開時に未反映と表示する', async ({ page }) => {
+  await theme.suspendedEditor(page, 'presets', 'conflict');
+});
 
 for (const scenario of theme.startupCases.filter(s => s.fault || s.value === '' || s.value === 'DARK')) {
   /** @see ../docs/testing/perspectives/web/app-test.md */

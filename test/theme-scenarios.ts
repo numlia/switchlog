@@ -284,8 +284,8 @@ export async function identity(page: Page, changed: boolean) {
   await expect(record(page, 'original')).toHaveCount(changed ? 0 : 1);
 }
 
-export async function suspendedEditor(page: Page, kind: 'editor' | 'presets', saving: boolean) {
-  await open(page, 'theme-suspended-' + kind + '-' + saving);
+export async function suspendedEditor(page: Page, kind: 'editor' | 'presets', outcome: 'draft' | 'saved' | 'conflict') {
+  await open(page, 'theme-suspended-' + kind + '-' + outcome);
   const editor = page.locator('#' + kind + '-dialog');
   const input = page.locator(kind === 'editor' ? '#edit-content' : '#presets-text');
   if (kind === 'editor') {
@@ -297,17 +297,18 @@ export async function suspendedEditor(page: Page, kind: 'editor' | 'presets', sa
     await page.getByRole('button', { name: 'プリセットを編集' }).click();
   }
   await input.fill('編集中の内容');
-  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
-  if (saving) await page.route('**/api/operations', async route => {
+  if (outcome === 'conflict') await action(page, { kind: 'presets', lines: ['別端末が先に保存した内容'] });
+  const entered = Promise.withResolvers<number>(), release = Promise.withResolvers<void>();
+  if (outcome !== 'draft') await page.route('**/api/operations', async route => {
     const response = await route.fetch();
-    entered.resolve();
+    entered.resolve(response.status());
     await release.promise;
     await route.fulfill({ response });
   });
   try {
-    if (saving) {
+    if (outcome !== 'draft') {
       await editor.getByRole('button', { name: '保存', exact: true }).click();
-      await entered.promise;
+      expect(await entered.promise).toBe(outcome === 'conflict' ? 409 : 200);
     }
     await page.route('**/api/state', route => route.abort());
     await refresh(page);
@@ -318,16 +319,21 @@ export async function suspendedEditor(page: Page, kind: 'editor' | 'presets', sa
     await expect(page.locator('main')).not.toHaveAttribute('data-identity-pending', '');
     await expect(editor).toBeHidden();
   } finally { release.resolve(); }
-  if (saving) await expect.poll(() => pendingKeys(page)).toEqual([]);
+  if (outcome !== 'draft') await expect.poll(() => pendingKeys(page)).toEqual([]);
+  if (outcome === 'conflict') await expect(page.locator('#message')).toContainText('未反映');
   await expect(radio(page, 'light')).toBeFocused();
   await page.keyboard.press('Escape');
-  if (saving) {
+  if (outcome === 'saved') {
     await expect(gear(page)).toBeFocused();
     await expect(editor).toBeHidden();
     const persisted = await state(page);
     expect(kind === 'editor' ? persisted.rows.map(row => row.content) : persisted.presets).toContain('編集中の内容');
   } else {
     await expect(editor).toBeVisible();
+    if (outcome === 'conflict') {
+      expect(await editor.getByRole('status').textContent()).toContain('未反映');
+      await expect(input).toBeEditable();
+    }
     await expect(input).toHaveValue('編集中の内容');
   }
 }
