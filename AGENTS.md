@@ -1,5 +1,32 @@
 # Switchlog の開発ガイド
 
+## 作業開始前チェック（MANDATORY）
+
+次のいずれかの作業に**着手する前に必ず**実施する。手順を飛ばさない。
+
+- issue / PR のレビュー・調査
+- 実装・設計
+- DB・テーブル・業務ロジックに関わる調査
+
+**手順**:
+
+1. 対象（issue / PR / コード / テーブルなど）から trigger（`concept:` / `table:` / `module:` / `endpoint:` / `file:`）を抽出する
+2. `docs/domain/scripts/read-domain.py` を実行し、関連ドメイン知識の参照を取得する（運用手順は [`docs/domain/README.md`](./docs/domain/README.md)）
+3. `warnings` に `no-direct-match` があるときは「該当知識なし」と即断せず、`next_actions` に従って trigger / paths を補正し、**最大1回だけ**再実行する。再実行後も直接一致 0 件のときに初めて「関連ドメイン知識なし」と判断し、試した trigger / paths と再試行済みである旨を明示する。`status-filtered-match` は知識未登録として扱わず、`--status` を自動拡張しない
+4. 出力の**本体（`context_refs`）は全件、ファイルを開いて読む**。スクリプト実行だけで「読み出した」としない
+5. 本体に読まない件があるときは、README の「受け取った本体の意味 triage」に従い、**件ごとに**理由を一文で明示してから進める（タイトルだけの足切り・「核心は押さえた」での打ち切りをしない）
+6. そもそもドメイン読み出し自体を行わないと判断した場合も、その理由を一文で明示してから進める
+
+**除外**（読み出し不要）: 純粋なフォーマット修正・config 変更・ドキュメント整形のみの作業
+
+## Domain Knowledge
+
+**重要**: ドメイン知識（ADR / RULE / glossary / postmortem / spec）を読み出す・追加する・更新するときは、必ず [`docs/domain/README.md`](./docs/domain/README.md) の運用手順に従うこと。
+
+- 作業前に trigger（`concept:` / `table:` / `module:` / `endpoint:` / `file:`）を抽出し、`docs/domain/scripts/read-domain.py` で関連ドメイン知識を読み出す
+- `index.json` / `evidence-ledger.jsonl` / `evidence/observations/*.json` は自動生成ファイルのため手で編集しない
+- ドキュメントを追加・更新したら `rebuild-index.py` で index 再生成、`validate.py` で検証する
+
 ## 計測・履歴・集計を変更するとき
 
 - 画面でのプレビューと Worker での保存には、`time-tracking/domain/` の同じ規則を使う。計測を確定する時刻はサーバー側で決める。[設計判断](docs/domain/adr/ADR-20261203-162124-8f09-api-boundary.md)
