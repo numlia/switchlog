@@ -158,7 +158,7 @@ test('プリセットの複数行を保存・取消し、別端末との競合�
   try {
     await expect(input).toBeDisabled();
     await expect(page.locator('#presets-cancel')).toHaveText('閉じる');
-    await expect(page.locator('#presets-dialog .dialog-status')).toContainText('閉じても保存は続きます');
+    await expect(page.locator('#presets-dialog .dialog-status')).toContainText('この編集ダイアログは閉じられます');
   }
   finally { release.resolve(); }
   await expect(page.locator('#presets-dialog')).toBeHidden();
@@ -237,4 +237,62 @@ test('保存成功後のキー消去に失敗しても確定を示し、再照�
   await expect(page.locator('#interrupt')).toBeEnabled();
   expect(await pendingKeys(page)).toEqual([]);
   expect(writes).toBe(1);
+});
+
+/** @see ../docs/testing/perspectives/web/session-test.md */
+// Case: TC-002
+test('変更を試みた時の照合が期限切れなら、今回の未送信と前回の結果不明を両方伝える', async ({ page }) => {
+  await open(page, 'expired-before-submit');
+  await page.locator('#content').fill('次に送る作業');
+  await page.evaluate(async () => {
+    const owner = (await fetch('/api/state')).headers.get('X-Switchlog-Account');
+    localStorage.setItem('switchlog:pending:' + owner + ':old', '');
+  });
+  await page.route('**/api/operations/resolve', route => route.fulfill({ status: 200,
+    headers: { 'X-Switchlog-Account': route.request().headers()['x-switchlog-account'] },
+    json: { success: true, data: { outcome: 'expired' }, error: null } }));
+  let writes = 0;
+  page.on('request', request => { if (request.url().endsWith('/api/operations')) writes++; });
+  await page.locator('#start').click();
+  await expect(page.locator('#message')).toContainText('今回の変更は送信していません');
+  await expect(page.locator('#message')).toContainText('前回の操作結果は不明');
+  await expect(page.locator('#content')).toHaveValue('次に送る作業');
+  expect(await pendingKeys(page)).toEqual([]);
+  expect(writes).toBe(0);
+});
+
+/** @see ../docs/testing/perspectives/web/session-test.md */
+// Case: TC-003
+test('履歴の競合直後に取得が切れても、復旧後に未反映と下書きを表示する', async ({ page }) => {
+  await open(page, 'conflict-offline');
+  await action(page, { kind: 'add', content: '元の記録', start: morning - minute, end: morning }, 'original');
+  await refresh(page);
+  await record(page, 'original').click();
+  await page.locator('#edit-content').fill('後着の編集');
+  await action(page, { kind: 'presets', lines: ['別端末の保存'] });
+  await page.route('**/api/state', route => route.abort());
+  await submit(page, page.locator('#edit-save'), 409);
+  await expect(page.locator('#editor-dialog')).toBeHidden();
+  await page.unroute('**/api/state');
+  await page.locator('#retry').click();
+  await expect(page.locator('#edit-notice')).toContainText('今回の変更は未反映');
+  await expect(page.locator('#edit-content')).toHaveValue('後着の編集');
+  expect((await state(page)).rows[0].content).toBe('元の記録');
+});
+
+/** @see ../docs/testing/perspectives/web/session-test.md */
+// Case: TC-002
+test('初回取得で端末の保存領域を読めないときは原因を案内し、再取得で再開する', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+    configurable: true, get() { throw new DOMException('読み取り不能', 'SecurityError'); },
+  }));
+  await open(page, 'unreadable-storage');
+  await expect(page.locator('#message')).toContainText('ブラウザーの保存設定');
+  await expect(page.locator('#start')).toBeDisabled();
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: sessionStorage });
+  });
+  await page.locator('#retry').click();
+  await expect(page.locator('#start')).toBeEnabled();
+  await expect(page.locator('#notice')).toBeHidden();
 });

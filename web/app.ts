@@ -19,7 +19,7 @@ const REFRESH_MS = 15 * SECOND;
 const HISTORY_ORDER_KEY = 'switchlog:history-order:';
 const OLDEST_FIRST = 'asc';
 const NEWEST_FIRST = 'desc';
-const PRESET_SENT = '保存を送信しました。画面を閉じても保存は続きます。';
+const PRESET_SAVING = '保存中です。この編集ダイアログは閉じられます。';
 const dateHeading = new Intl.DateTimeFormat('ja-JP', {
   year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Tokyo',
 });
@@ -350,7 +350,7 @@ const session = createSession(next => {
     presetText.disabled = false;
     presetOpId = null;
   }
-  if (presetDialog.open) $('.dialog-status', presetDialog).textContent = next.message || (presetOpId ? PRESET_SENT : '');
+  if (presetDialog.open) $('.dialog-status', presetDialog).textContent = next.message || (presetOpId ? PRESET_SAVING : '');
   $<HTMLButtonElement>('#presets-cancel').textContent = presetOpId ? '閉じる' : 'キャンセル';
   picker.render();
   draw();
@@ -419,7 +419,7 @@ $('#presets-save').onclick = () => {
     presetOpId = id;
     presetText.disabled = true;
     $<HTMLButtonElement>('#presets-cancel').textContent = '閉じる';
-    $('.dialog-status', presetDialog).textContent = PRESET_SENT;
+    $('.dialog-status', presetDialog).textContent = PRESET_SAVING;
   });
 };
 $('#retry').onclick = () => session.retry();

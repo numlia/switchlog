@@ -27,11 +27,14 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_PRECONDITION_FAILED = 412;
 const SERVER_ERROR = 500;
 class IdentityUnavailable extends Error {}
+class PendingKeysUnavailable extends Error {}
 const KEY_PREFIX = 'switchlog:pending:';
 const VALID_ACCOUNT = /^[0-9a-f]{64}$/u;
 const UNKNOWN = '送信結果を確認できません。照合が済むまで変更を保留します。';
 const READ_ERROR = '記録を取得できません。接続を確認して再取得してください。';
 const DEVICE_ERROR = 'この端末に操作IDを保存できません。入力は保持しています。';
+const KEY_READ_ERROR = 'この端末に保存した操作IDを読み取れません。ブラウザーの保存設定を確認して再照合してください。';
+const CONFLICT = '別の操作が先に確定しました。今回の変更は未反映です。';
 const CLEANUP_ERROR = 'この端末から確認済みの操作IDを消去できません。再照合してください。';
 const NOT_SENT = '別の操作を確認したため、今回の変更は送信していません。';
 const EXPIRED = '照合期限を過ぎたため、前回の操作結果は不明です。最新の履歴を確認してください。';
@@ -104,17 +107,24 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
   let busy = false;
   let pending = false;
   let message = '読み込み中…';
+  let submissionNotice = '';
+  let expiredReceipt = false;
   let lastOpId: string | null = null;
   let ownUnresolvedKey: string | null = null;
 
   const ready = () => healthy && !busy && !pending && !!view;
   const now = () => view ? Math.min(LAST_TIME, view.serverNow + Math.floor(performance.now() - anchor)) : null;
   const publish = () => notify({ account, view, ready: ready(), busy, pending, healthy, identityPending, lastOpId,
-    message: message || (identityPending ? READ_ERROR : '') });
+    message: submissionNotice + (expiredReceipt ? EXPIRED : '') + (message || (identityPending ? READ_ERROR : '')) });
 
   function pendingKeys() {
     const prefix = KEY_PREFIX + account + ':';
-    const keys = Object.keys(localStorage).filter(key => key.startsWith(prefix) && key !== ownUnresolvedKey);
+    let keys: string[];
+    try {
+      keys = Object.keys(localStorage).filter(key => key.startsWith(prefix) && key !== ownUnresolvedKey);
+    } catch (cause) {
+      throw new PendingKeysUnavailable(KEY_READ_ERROR, { cause });
+    }
     // 別タブが共有キーを消した場合も、この画面の下書きには本人の操作控えで成否を確かめる。
     return ownUnresolvedKey ? [...keys, ownUnresolvedKey] : keys;
   }
@@ -132,6 +142,8 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
   function switchAccount(identity: string | null) {
     if (account === identity) return;
     account = identity;
+    submissionNotice = '';
+    expiredReceipt = false;
     epoch++;
     view = null;
     busy = false;
@@ -214,7 +226,7 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
       if (pending) message = UNKNOWN;
     } catch {
       pending = true;
-      message = DEVICE_ERROR;
+      message = KEY_READ_ERROR;
     }
     publish();
   }
@@ -222,17 +234,22 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
   // ロックの取得を待つ間に、送信元タブや別の照合が処理を終える場合がある。
   async function resolveKey(key: string, owner: string, generation: number) {
     return navigator.locks.request(key, async () => {
-      if (generation !== epoch || (ownUnresolvedKey !== key && localStorage.getItem(key) === null)) return;
+      if (generation !== epoch) return;
+      try {
+        if (ownUnresolvedKey !== key && localStorage.getItem(key) === null) return;
+      } catch (cause) {
+        throw new PendingKeysUnavailable(KEY_READ_ERROR, { cause });
+      }
       const result = await post(API + '/resolve', owner, { opId: keyId(key) });
       if (generation !== epoch) return;
       const outcome = isRecord(result) ? result.outcome : undefined;
       if (outcome !== 'applied' && outcome !== 'unapplied' && outcome !== 'expired') throw new Error('invalid_outcome');
       if (!await read() || epoch !== generation) return;
       if (outcome === 'applied') lastOpId = keyId(key);
-      message = outcome === 'expired' ? EXPIRED
+      if (outcome === 'expired') expiredReceipt = true;
+      message = expiredReceipt ? ''
         : outcome === 'applied' ? '前回の操作は反映済みです。' : '前回の操作は未反映です。';
       clearKey(key);
-      return outcome;
     });
   }
 
@@ -242,24 +259,23 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
     const owner = account;
     try {
       const keys = pendingKeys();
+      if (message === KEY_READ_ERROR) message = '';
       pending = keys.length > 0;
       if (!pending) return;
       busy = true;
       publish();
-      let expired = false;
       for (const key of keys) {
         if (generation !== epoch) return;
-        if (await resolveKey(key, owner, generation) === 'expired') expired = true;
+        await resolveKey(key, owner, generation);
       }
       if (generation !== epoch) return;
       pending = pendingKeys().length > 0;
-      if (expired && !pending) message = EXPIRED;
     } catch (error) {
       if (generation === epoch) {
         pending = true;
         if (requiresIdentityCheck(error) || error instanceof IdentityUnavailable) await identifyAgain(error);
         else if (isRecord(error) && error.code === 'corrupt_state') readFailure(error);
-        else message = UNKNOWN;
+        else message = error instanceof PendingKeysUnavailable ? KEY_READ_ERROR : UNKNOWN;
       }
     } finally {
       if (epoch === generation) busy = false;
@@ -284,14 +300,10 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
       } catch (error) {
         if (epoch !== generation) return false;
         if (error instanceof ApiError && [400, 409, 413, 422].includes(error.status)) {
-          if (error.status === 409 && !await read()) {
-            if (epoch === generation) clearKey(key);
-            return false;
-          }
-          if (epoch === generation) message = error.code === 'input_too_large' ? INPUT_TOO_LARGE : error.status === 409
-            ? '別の操作が先に確定しました。今回の変更は未反映です。'
-            : '変更を保存できません。入力内容を確認してください。';
-          if (epoch === generation) clearKey(key);
+          submissionNotice = error.code === 'input_too_large' ? INPUT_TOO_LARGE : error.status === 409
+            ? CONFLICT : '変更を保存できません。入力内容を確認してください。';
+          clearKey(key);
+          if (error.status === 409) await read();
         } else {
           ownUnresolvedKey = key;
           pending = true;
@@ -313,27 +325,32 @@ export function createSession(notify: (snapshot: SessionSnapshot) => void) {
     if (!ready() || !view || !account) return false;
     const generation = epoch;
     busy = true;
+    submissionNotice = '';
+    expiredReceipt = false;
+    message = '';
     publish();
     let opId: string | undefined;
     try {
       pending = pendingKeys().length > 0;
-      if (!pending) {
+      if (pending) submissionNotice = NOT_SENT;
+      else {
         opId = 'r' + view.receiptCursor + '.' + crypto.randomUUID();
         onIssued?.(opId);
         if (await transmit(KEY_PREFIX + account + ':' + opId, action, baseVersion, generation, account)) return true;
       }
-    } catch {
-      if (epoch === generation) message = DEVICE_ERROR;
+    } catch (error) {
+      if (epoch === generation) {
+        pending = error instanceof PendingKeysUnavailable;
+        message = pending ? KEY_READ_ERROR : DEVICE_ERROR;
+      }
     } finally {
       if (epoch === generation) busy = false;
       publish();
     }
     if (epoch === generation && pending && healthy) {
       await recover();
-      if (epoch === generation && opId === undefined) {
-        if (healthy && !pending) await read();
-        if (epoch !== generation) return false;
-        message = healthy && !pending ? NOT_SENT : NOT_SENT + message;
+      if (epoch === generation && opId === undefined && healthy && !pending) {
+        await read();
         publish();
       }
       return epoch === generation && lastOpId === opId;
