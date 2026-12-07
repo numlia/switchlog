@@ -16,7 +16,7 @@ const run = promisify(execFile);
 const webModules = ['app', 'editor', 'session', 'start'];
 const domainModules = ['content', 'day', 'history', 'tracking'];
 const modulePaths = [...webModules, ...domainModules.map(name => 'domain/' + name)].map(name => name + '.mjs');
-const staticAssets = ['index.html', 'manifest.webmanifest', 'style.css', '_headers',
+const staticAssets = ['index.html', 'manifest.webmanifest', 'style.css', '_headers', 'apple-touch-icon.png',
   'icons/switchlog.svg', 'icons/switchlog-192.png', 'icons/switchlog-512.png'];
 const project = process.cwd();
 const initialMigrationIndex = 0;

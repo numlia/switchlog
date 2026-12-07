@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 
 const hosting = '.openai/hosting.json';
 const staticAssets = [
-  'index.html', 'manifest.webmanifest', 'style.css', '_headers',
+  'index.html', 'manifest.webmanifest', 'style.css', '_headers', 'apple-touch-icon.png',
   'icons/switchlog.svg', 'icons/switchlog-192.png', 'icons/switchlog-512.png',
 ];
 
