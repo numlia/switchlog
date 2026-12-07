@@ -2,7 +2,7 @@ import type { Action, Interval, State } from '../time-tracking/domain/tracking.t
 import type { Session, SessionSnapshot } from './session.ts';
 import { BusinessError, recordLabel } from '../time-tracking/domain/content.ts';
 import { workday } from '../time-tracking/domain/day.ts';
-import { linkedNeighbors, propose, stepTime } from '../time-tracking/domain/history.ts';
+import { LinkedIntervalOrderError, linkedNeighbors, propose, stepTime } from '../time-tracking/domain/history.ts';
 
 const JST_MS = 9 * 60 * 60 * 1000;
 const EDGES = { start: '開始', end: '終了' };
@@ -27,7 +27,14 @@ function jstFields(at: number) {
   const [date, fullTime] = new Date(at + JST_MS).toISOString().split('T');
   const time = fullTime.slice(0, 'HH:mm'.length);
   const exact = fullTime.replace(/Z$/u, '').replace(/\.000$/u, '').replace(/^(\d\d:\d\d):00$/u, '$1');
-  return { date, time, label: date + ' ' + exact };
+  return { date, time, exact, label: date + ' ' + exact };
+}
+
+function neighborRange(row: Interval) {
+  if (row.end === null) throw new Error('連動先の終了時刻が見つかりません。');
+  const start = jstFields(row.start);
+  const end = jstFields(row.end);
+  return start.date === end.date ? start.exact + '〜' + end.exact : start.label + '〜' + end.label;
 }
 
 function createEdge(name: keyof typeof EDGES, changed: () => void) {
@@ -141,7 +148,9 @@ export function createEditor({ session, attachPicker, snapshot }: EditorOptions)
       return change;
     } catch (error) {
       if (!(error instanceof BusinessError)) throw error;
-      $('#edit-error').textContent = error.message;
+      $('#edit-error').textContent = error instanceof LinkedIntervalOrderError
+        ? error.message + 'この記録だけを移すには、チェックを外してください。'
+        : error.message;
       return null;
     }
   }
@@ -192,7 +201,11 @@ export function createEditor({ session, attachPicker, snapshot }: EditorOptions)
     content.value = row?.content ?? '';
     edges.start.reset(row?.start, day);
     edges.end.reset(row?.end, day, row?.end !== null);
-    link.checked = Boolean(neighbors?.before || neighbors?.after);
+    const targets = [];
+    if (neighbors?.before) targets.push('前の記録（' + neighborRange(neighbors.before) + '）の終了');
+    if (neighbors?.after) targets.push('次の記録（' + neighborRange(neighbors.after) + '）の開始');
+    link.checked = targets.length > 0;
+    $('#link-description').textContent = link.checked ? targets.join('と') + 'も一緒に変更する' : '';
     $('#link-label').hidden = !link.checked;
     $('#edit-error').textContent = '';
     $('#edit-preview').hidden = true;

@@ -26,11 +26,23 @@ export function linkedNeighbors(rows: Interval[], target: Interval) {
   };
 }
 
-function checkSpan(start: number, end: number | null, at: number) {
+export class LinkedIntervalOrderError extends BusinessError {}
+
+function checkSpan(start: number, end: number | null, at: number, neighbor?: 'before' | 'after') {
   if (!validTime(start) || end === null || !validTime(end)) {
     throw new BusinessError('開始と終了の時刻を確認してください。');
   }
-  if (end <= start) throw new BusinessError('終了は開始より後の時刻にしてください。');
+  if (end <= start) {
+    if (neighbor === 'before') {
+      const order = end === start ? 'と同じ時刻' : 'より前';
+      throw new LinkedIntervalOrderError('前の記録の終了が開始' + order + 'になります。');
+    }
+    if (neighbor === 'after') {
+      const order = start === end ? 'と同じ時刻' : 'より後';
+      throw new LinkedIntervalOrderError('次の記録の開始が終了' + order + 'になります。');
+    }
+    throw new BusinessError('終了は開始より後の時刻にしてください。');
+  }
   if (end > at) throw new BusinessError('未来の時刻は記録できません。');
 }
 
@@ -52,11 +64,11 @@ function editRows(rows: Interval[], target: Interval, action: Extract<Action, { 
       return { ...row, start, end, content };
     }
     if (row === neighbors.before && row.end !== start) {
-      checkSpan(row.start, start, at);
+      checkSpan(row.start, start, at, 'before');
       return { ...row, end: start };
     }
     if (row === neighbors.after && end !== null && row.start !== end) {
-      checkSpan(end, row.end, at);
+      checkSpan(end, row.end, at, 'after');
       return { ...row, start: end };
     }
     return row;
