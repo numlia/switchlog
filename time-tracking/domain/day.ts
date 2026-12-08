@@ -51,7 +51,11 @@ export function totalLabel(ms: number) {
   return durationLabel(ms, MINUTE, '分', PER_HOUR, '時間');
 }
 
-export function groupLabel(ms: number) {
+export function groupLabel(ms: number): string {
+  if (ms >= HOUR) {
+    const seconds = Math.floor((ms % MINUTE) / SECOND);
+    return totalLabel(ms) + (seconds ? `${seconds}秒` : '');
+  }
   return durationLabel(ms, SECOND, '秒', PER_MINUTE, '分');
 }
 
