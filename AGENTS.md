@@ -42,7 +42,7 @@
 | TypeScript | `pnpm run typecheck` で Worker・ブラウザー・操作デモ・Node.js の型を検査する。 |
 | 計測・集計 | `TZ=Asia/Tokyo node --test test/domain.test.ts test/log.test.ts`。日付に関わる変更は `TZ=America/Los_Angeles node --test test/domain.test.ts` でも確認する。 |
 | D1 への保存・マイグレーション | `pnpm run build` の後に `pnpm run test:d1`。ローカル D1 には journal 順に移行を適用する。 |
-| 画面・端末間同期 | `pnpm run build` の後に `pnpm exec playwright test --workers=1`。初回は `pnpm exec playwright install chromium` を実行する。テストがサーバーを起動するので、手動で起動したローカルサーバーは先に終了する。 |
+| 画面・端末間同期 | `pnpm run build` の後に `pnpm exec playwright test --workers=1`。ブラウザーの実行ファイルが無いというエラーで失敗したときだけ `pnpm exec playwright install chromium` を実行する。ブラウザーはユーザーごとのキャッシュに残るので、セッションごとに入れ直す必要はない。Playwright の版を上げたときやキャッシュが消えたときに再び必要になる。テストがサーバーを起動するので、手動で起動したローカルサーバーは先に終了する。 |
 | オフラインの操作デモ | `docs/prototype/src/` の TypeScript を編集し、`pnpm run build:prototype` で同梱の JavaScript を再生成する。`pnpm run check:prototype` で生成結果を照合する。 |
 
 テストを追加するときは、対応する観点表を `@see`、ケース番号を `// Case: TC-NNN` で示す。番号は観点表ごとに割り振る。[テストの実行手順](docs/test-supplement.md)・[テスト観点表](docs/testing/perspectives/INDEX.md)
