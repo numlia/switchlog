@@ -20,6 +20,8 @@ const HISTORY_ORDER_KEY = 'switchlog:history-order:';
 const OLDEST_FIRST = 'asc';
 const NEWEST_FIRST = 'desc';
 const PRESET_SAVING = '保存中です。この編集ダイアログは閉じられます。';
+// 変換確定のEnterをisComposingで判別できないブラウザーが送る値。
+const IME_PROCESS_KEY_CODE = 229;
 const dateHeading = new Intl.DateTimeFormat('ja-JP', {
   year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Tokyo',
 });
@@ -458,6 +460,12 @@ function commitContent(event: MouseEvent) {
 }
 $('#start').addEventListener('click', commitContent);
 $<HTMLButtonElement>('#commit-content').addEventListener('click', commitContent);
+content.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.isComposing || event.keyCode === IME_PROCESS_KEY_CODE) return;
+  event.preventDefault();
+  // ボタンと同じ判定を通すため、無効・非表示の状態では送信しない。
+  $<HTMLButtonElement>($('#start').hidden ? '#commit-content' : '#start').click();
+});
 for (const [id, kind] of [['#interrupt', 'interrupt'], ['#resume', 'return'], ['#stop', 'stop']] as const) {
   $(id).addEventListener('click', () => {
     const { account, view } = snapshot;

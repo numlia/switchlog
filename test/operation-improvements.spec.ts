@@ -764,3 +764,50 @@ for (const width of [360, 1040]) {
     });
   }
 }
+
+async function enter(page: Page): Promise<Command> {
+  const received = page.waitForResponse(response => response.url().endsWith('/api/operations'));
+  await page.locator('#content').press('Enter');
+  const response = await received;
+  expect(response.status()).toBe(200);
+  return response.request().postDataJSON();
+}
+
+/** @see ../docs/testing/perspectives/web/app-test.md */
+// Case: TC-017
+for (const width of [320, 699, 700]) {
+  test('composer-enter TC-017 ' + width + 'pxでEnterで開始・命名・切り替えし、切り替えを候補タブの右端に置く', async ({ page }) => {
+    const owner = 'composer-enter-' + width;
+    await page.setViewportSize({ width, height: 850 });
+    await page.clock.install({ time: today('09:55') });
+    await page.clock.pauseAt(morning);
+    await open(page, owner);
+    expect((await enter(page)).action).toEqual({ kind: 'start', content: '' });
+    await clock(page, owner, today('10:05'));
+    await page.fill('#content', '設計');
+    expect((await enter(page)).action).toMatchObject({ kind: 'edit', content: '設計' });
+    await expect(page.locator('#content')).toHaveValue('');
+    await page.fill('#content', '設計');
+    await page.locator('#content').dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+    await page.locator('#content').press('Enter');
+    expect((await state(page)).version).toBe(2);
+    await page.fill('#content', '#案件 レビュー');
+    await page.locator('#content').dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+    expect((await state(page)).version).toBe(2);
+    const content = page.locator('#content');
+    const commit = page.locator('#commit-content');
+    await expect(commit).toHaveText('切り替え');
+    const [input, tabs, control] = await Promise.all([content, page.locator('#picker .picker-tabs'), commit].map(item => item.boundingBox()));
+    assert.ok(input && tabs && control);
+    expect(control.y).toBeGreaterThanOrEqual(input.y + input.height);
+    expect(control.y).toBeLessThan(tabs.y + tabs.height);
+    expect(tabs.y).toBeLessThan(control.y + control.height);
+    expect(tabs.x + tabs.width).toBeLessThanOrEqual(control.x);
+    expect(Math.abs(control.x + control.width - (input.x + input.width))).toBeLessThanOrEqual(1);
+    await clock(page, owner, today('10:10'));
+    expect((await enter(page)).action).toMatchObject({ kind: 'switch', content: '#案件 レビュー' });
+    const saved = await state(page);
+    expect(saved.rows.map(row => row.content)).toEqual(['設計', '#案件 レビュー']);
+    await expect(content).toHaveValue('');
+  });
+}

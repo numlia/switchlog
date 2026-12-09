@@ -101,7 +101,12 @@ main { padding-block: clamp(.75rem, 2vw, 1.5rem) 2rem; }
 .timer-row { display: grid; grid-template-columns: max-content minmax(0,1fr); align-items: center; gap: .6rem; margin-top: .35rem; }
 .timer-row button { justify-self: end; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 #elapsed { display: block; font: 550 clamp(1.6rem, 12cqi, 4.2rem)/1.2 ui-monospace, "SFMono-Regular", Consolas, monospace; letter-spacing: -.075em; font-variant-numeric: tabular-nums; }
-.timer-controls { background: var(--surface); border: 1px solid var(--border); border-radius: .85rem; }
+.timer-controls { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: .5rem .45rem; background: var(--surface); border: 1px solid var(--border); border-radius: .85rem; }
+/* 候補タブと同じ行の右端に「切り替え」を置くため、入力欄と候補をグリッドへ展開する。 */
+#composer, #picker { display: contents; }
+#content, #picker > .choices { grid-column: 1 / -1; }
+#picker > .picker-tabs { margin: 0; }
+.timer-controls > .actions { grid-area: 2 / 2; }
 #content, textarea { width: 100%; }
 .picker-tabs, .actions, .dialog-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
 .picker-tabs { margin: .5rem 0; }
@@ -112,7 +117,6 @@ main { padding-block: clamp(.75rem, 2vw, 1.5rem) 2rem; }
 .suggestion { display: inline-flex; max-width: 100%; }
 .suggestion button:first-child { min-width: 0; border-radius: 1rem 0 0 1rem; }
 .suggestion button:last-child { flex: none; border-inline-start: 0; border-radius: 0 1rem 1rem 0; }
-.actions:has(button:not([hidden])) { margin-top: .6rem; }
 .actions button { overflow-wrap: anywhere; max-width: 100%; }
 .primary { background: var(--primary); border-color: var(--primary); color: var(--on-strong); }
 .accent { color: var(--accent-ink); background: var(--accent-fill); border-color: var(--accent-border); }
